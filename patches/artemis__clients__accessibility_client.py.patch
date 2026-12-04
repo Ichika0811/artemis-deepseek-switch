@@ -1,0 +1,71 @@
+diff --git a/artemis/clients/accessibility_client.py b/artemis/clients/accessibility_client.py
+index f14b8ab..b86488b 100644
+--- a/artemis/clients/accessibility_client.py
++++ b/artemis/clients/accessibility_client.py
+@@ -35,6 +35,7 @@ only adds an adb screencap; the hierarchy is never dumped twice.
+ 
+ from __future__ import annotations
+ 
++import base64
+ from io import BytesIO
+ import json
+ import subprocess
+@@ -343,21 +344,49 @@ class AccessibilityClient:
+             return xml, parse_hierarchy_xml_to_elements(xml)
+         return "", normalize_helper_elements(dump.get("elements"))
+ 
++    @staticmethod
++    def _is_black_screenshot(data: bytes) -> bool:
++        """True when the image is a near-uniform black frame.
++
++        ``AccessibilityService.takeScreenshot`` returns pure black on displays
++        flagged FLAG_SECURE (MuMu marks its virtual display secure), while the
++        shell ``screencap`` path reads real content. Such frames are useless
++        for vision, so they are treated as "no screenshot" and the caller
++        falls back to the adb path.
++        """
++        try:
++            with Image.open(BytesIO(data)) as img:
++                small = img.convert("L").resize((32, 32))
++                pixels = list(small.getdata())
++            mean = sum(pixels) / len(pixels)
++            peak = max(pixels)
++            return mean < 12 and peak < 48
++        except Exception:  # pylint: disable=broad-exception-caught
++            # Unreadable payload: let the normal decode path raise instead.
++            return False
++
+     def get_screen_data(self) -> UIAutomatorScreenData:
+         snapshot = self._snapshot()
+         xml, elements = self._elements_from_dump(snapshot)
+         if snapshot.get("has_screenshot") and snapshot.get("screenshot_base64"):
+-            width, height = _dimensions(snapshot)
+-            return UIAutomatorScreenData(
+-                base64=str(snapshot["screenshot_base64"]),
+-                hierarchy_xml=xml,
+-                elements=elements,
+-                width=width,
+-                height=height,
++            raw = base64.b64decode(snapshot["screenshot_base64"])
++            if not self._is_black_screenshot(raw):
++                width, height = _dimensions(snapshot)
++                return UIAutomatorScreenData(
++                    base64=str(snapshot["screenshot_base64"]),
++                    hierarchy_xml=xml,
++                    elements=elements,
++                    width=width,
++                    height=height,
++                )
++            logger.warning(
++                f"Helper screenshot on {self._device_id} is a black frame "
++                "(secure display?); falling back to adb screencap"
+             )
+ 
+-        # Android 10 and below (or a rate-limited capture that did not recover):
+-        # keep the hierarchy we already have and only add an adb screencap.
++        # Android 10 and below (or a rate-limited capture that did not recover),
++        # or a helper screenshot that came back black: keep the hierarchy we
++        # already have and only add an adb screencap.
+         reason = snapshot.get("screenshot_error")
+         if reason:
+             logger.debug(f"Helper snapshot without screenshot ({reason}); using adb screencap")

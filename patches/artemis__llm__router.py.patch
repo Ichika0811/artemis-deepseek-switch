@@ -1,0 +1,55 @@
+diff --git a/artemis/llm/router.py b/artemis/llm/router.py
+index f2e6b42..64940e9 100644
+--- a/artemis/llm/router.py
++++ b/artemis/llm/router.py
+@@ -42,6 +42,7 @@ class ModelProvider(StrEnum):
+     ANTHROPIC = "anthropic"
+     OPENROUTER = "openrouter"
+     XAI = "xai"
++    DEEPSEEK = "deepseek"
+     OLLAMA = "ollama"
+     VLLM = "vllm"
+     CUSTOM = "custom"
+@@ -72,6 +73,7 @@ class ModelProvider(StrEnum):
+             "openrouter": cls.OPENROUTER,
+             "xai": cls.XAI,
+             "grok": cls.XAI,
++            "deepseek": cls.DEEPSEEK,
+             "ollama": cls.OLLAMA,
+             "vllm": cls.VLLM,
+             "custom": cls.CUSTOM,
+@@ -330,6 +332,34 @@ class ModelFactory:
+                 kwargs["temperature"] = 1.0
+             return ChatAnthropic(**{k: v for k, v in kwargs.items() if v is not None})
+ 
++        elif provider == ModelProvider.DEEPSEEK:
++            from langchain_openai import ChatOpenAI
++
++            api_key = (
++                endpoint.api_key
++                or (
++                    settings.DEEPSEEK_API_KEY.get_secret_value()
++                    if settings.DEEPSEEK_API_KEY
++                    else None
++                )
++                or os.environ.get("DEEPSEEK_API_KEY")
++                or "EMPTY"
++            )
++            base_url = endpoint.api_base or (
++                str(settings.DEEPSEEK_BASE_URL) if settings.DEEPSEEK_BASE_URL else None
++            )
++            kwargs = {
++                "model": endpoint.model_name,
++                "temperature": endpoint.temperature,
++                "max_tokens": endpoint.max_tokens,
++                "api_key": api_key,
++                "base_url": base_url or "https://api.deepseek.com",
++                "timeout": endpoint.timeout_seconds,
++            }
++            if endpoint.reasoning_effort:
++                kwargs["reasoning_effort"] = endpoint.reasoning_effort
++            return ChatOpenAI(**{k: v for k, v in kwargs.items() if v is not None})
++
+         elif provider == ModelProvider.OPENROUTER:
+             from langchain_openai import ChatOpenAI
+ 

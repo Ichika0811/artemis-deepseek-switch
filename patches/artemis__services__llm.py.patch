@@ -1,0 +1,234 @@
+diff --git a/artemis/services/llm.py b/artemis/services/llm.py
+index ec91e6f..9d9af61 100644
+--- a/artemis/services/llm.py
++++ b/artemis/services/llm.py
+@@ -595,6 +595,15 @@ class RobustChatModelWrapper:
+ 
+     def with_structured_output(self, *args, **kwargs):
+         if hasattr(self.base_model, "with_structured_output"):
++            if _is_deepseek_chat_model(self.base_model):
++                # DeepSeek rejects ChatOpenAI's default json_schema
++                # response_format, and its thinking mode also rejects the
++                # forced tool_choice that function_calling uses by default:
++                # use free-form tool calling instead.
++                if "method" not in kwargs:
++                    kwargs["method"] = "function_calling"
++                if kwargs.get("method") == "function_calling":
++                    kwargs.setdefault("tool_choice", "auto")
+             return RobustChatModelWrapper(
+                 self.base_model.with_structured_output(*args, **kwargs),
+                 self.ctx,
+@@ -631,6 +640,38 @@ class RobustChatModelWrapper:
+             args, kwargs = _inject_parent_trace_id(trace_id, *args, **kwargs)
+         return args, kwargs, trace_id
+ 
++    def _sanitize_for_deepseek(self, args: tuple, kwargs: dict) -> tuple[tuple, dict]:
++        """Strip dangling tool_calls from the outgoing history on DeepSeek.
++
++        See ``_strip_dangling_tool_calls``: DeepSeek rejects assistant
++        tool_calls without tool responses with a deterministic 400, so such
++        entries are removed from a copy before the request goes out.
++
++        Detection is endpoint-first: every wrapper variant (bind_tools,
++        with_structured_output) keeps its endpoint, while the model-based
++        check cannot see through RunnableSequence layers.
++        """
++        endpoint_deepseek = self.endpoint is not None and (
++            getattr(self.endpoint, "provider", None) == ModelProvider.DEEPSEEK
++            or "deepseek" in str(getattr(self.endpoint, "model_name", "") or "")
++        )
++        if not (endpoint_deepseek or _is_deepseek_chat_model(self.base_model)):
++            return args, kwargs
++        target = None
++        if args and isinstance(args[0], (list, tuple)):
++            target = "args"
++        elif isinstance(kwargs.get("messages"), (list, tuple)):
++            target = "messages"
++        if target is None:
++            return args, kwargs
++        source = list(args[0]) if target == "args" else list(kwargs["messages"])
++        cleaned = _normalize_deepseek_tool_blocks(_strip_dangling_tool_calls(source))
++        if cleaned == source:
++            return args, kwargs
++        if target == "args":
++            return (cleaned, *args[1:]), kwargs
++        return args, {**kwargs, "messages": cleaned}
++
+     def _meter_usage(self, response) -> None:
+         """Record measured token usage for this call (M0 metering, best-effort)."""
+         engine = self.ctx.data_engine if self.ctx else None
+@@ -640,6 +681,7 @@ class RobustChatModelWrapper:
+ 
+     async def ainvoke(self, *args, **kwargs):
+         args, kwargs, _ = self._traced_call(args, kwargs)
++        args, kwargs = self._sanitize_for_deepseek(args, kwargs)
+         response = await _run_with_recovery(
+             functools.partial(self.base_model.ainvoke, *args, **kwargs),
+             provider=self._provider_value(),
+@@ -659,6 +701,7 @@ class RobustChatModelWrapper:
+         partial or duplicated chunks can never reach message history.
+         """
+         args, kwargs, _ = self._traced_call(args, kwargs)
++        args, kwargs = self._sanitize_for_deepseek(args, kwargs)
+         emit_deltas = bool(self.ctx and self.ctx.data_engine)
+         response = await _run_with_recovery(
+             functools.partial(self._complete_attempt, emit_deltas, *args, **kwargs),
+@@ -893,6 +936,34 @@ def get_google_llm(
+     return ModelFactory.create_model(ep)
+ 
+ 
++def get_universal_llm(
++    model_name: str,
++    temperature: float | None = None,
++    timeout: float | None = None,
++) -> BaseChatModel:
++    """Provider-aware helper factory for lightweight non-agent nodes.
++
++    Follows the configured default provider (via the summarizer node, which
++    inherits ``default``) instead of hardcoding Google, so OpenAI-compatible
++    providers (DeepSeek, ...) work for auxiliary models (step summarizer,
++    chunk capsules, ...) whose config only carries a model name.
++    """
++    provider = ModelProvider.GOOGLE
++    try:
++        provider = ModelProvider.from_string(
++            get_default_llm_config().get_agent("summarizer").provider
++        )
++    except Exception:  # pylint: disable=broad-exception-caught
++        provider = ModelProvider.GOOGLE
++    ep = ModelEndpoint(
++        provider=provider,
++        model_name=model_name,
++        temperature=temperature or 0.0,
++        timeout_seconds=timeout or 60.0,
++    )
++    return ModelFactory.create_model(ep)
++
++
+ def _resolve_endpoint(
+     ctx: ArtemisContext,
+     name: str,
+@@ -961,6 +1032,123 @@ def _get_llm(
+ get_llm: GetLLM = _get_llm
+ 
+ 
++def _tc_id(tc) -> str | None:
++    """Best-effort tool_call id from either message dialect."""
++    raw = tc.get("id") if isinstance(tc, dict) else getattr(tc, "id", None)
++    return str(raw) if raw else None
++
++
++def _tool_call_ids(msg) -> list[str]:
++    """All tool_call ids carried by ``msg`` (property or additional_kwargs)."""
++    ids: list[str] = []
++    for tc in list(getattr(msg, "tool_calls", None) or []):
++        tid = _tc_id(tc)
++        if tid:
++            ids.append(tid)
++    for tc in list((getattr(msg, "additional_kwargs", None) or {}).get("tool_calls") or []):
++        tid = _tc_id(tc)
++        if tid:
++            ids.append(tid)
++    return ids
++
++
++def _normalize_deepseek_tool_blocks(messages: list) -> list:
++    """Make tool responses contiguous right after each assistant tool_calls.
++
++    The 'human' image carrier emits [ToolMessage, HumanMessage(image)] per
++    tool call, so a multi-tool image response becomes
++    tool,human,tool,human — DeepSeek rejects that with HTTP 400
++    'insufficient tool messages following tool_calls message'. Reorder each
++    post-tool_calls segment to tools-first, other-messages-after (relative
++    order preserved inside each group). Purely an ordering change; content
++    and message count are untouched.
++    """
++    from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
++
++    out = list(messages)
++    n = len(out)
++    i = 0
++    while i < n:
++        if not _tool_call_ids(out[i]):
++            i += 1
++            continue
++        j = i + 1
++        while j < n and not isinstance(out[j], (AIMessage, SystemMessage)):
++            j += 1
++        segment = out[i + 1 : j]
++        tools = [m for m in segment if isinstance(m, ToolMessage)]
++        others = [m for m in segment if not isinstance(m, ToolMessage)]
++        if tools and others:
++            out[i + 1 : j] = tools + others
++        i = j
++    return out
++
++
++def _strip_dangling_tool_calls(messages: list) -> list:
++    """Return a copy of ``messages`` free of tool_calls that lack tool responses.
++
++    DeepSeek strictly rejects histories where an assistant message carries
++    ``tool_calls`` (message property or OpenAI-format entries parked in
++    ``additional_kwargs``) that are not answered by a later ToolMessage for
++    every call id (HTTP 400 "insufficient tool messages following tool_calls
++    message"). Multi-turn agent loops can assemble such histories; the request
++    would fail deterministically, so dangling entries are dropped on the copy
++    while the caller's history stays untouched.
++    """
++    from langchain_core.messages import AIMessage, ToolMessage
++
++    answered = {
++        str(getattr(m, "tool_call_id", None))
++        for m in messages
++        if isinstance(m, ToolMessage) and getattr(m, "tool_call_id", None)
++    }
++
++    out: list = []
++    for msg in messages:
++        prop = list(getattr(msg, "tool_calls", None) or [])
++        extra = dict(getattr(msg, "additional_kwargs", None) or {})
++        extra_tcs = list(extra.get("tool_calls") or [])
++        dangling_prop = any(not _tc_id(tc) or _tc_id(tc) not in answered for tc in prop)
++        dangling_extra = any(not _tc_id(tc) or _tc_id(tc) not in answered for tc in extra_tcs)
++        if (dangling_prop or dangling_extra) and isinstance(msg, AIMessage):
++            update = {
++                "tool_calls": [tc for tc in prop if _tc_id(tc) and _tc_id(tc) in answered],
++                "additional_kwargs": {k: v for k, v in extra.items() if k != "tool_calls"},
++            }
++            kept_extra = [tc for tc in extra_tcs if _tc_id(tc) and _tc_id(tc) in answered]
++            if kept_extra:
++                update["additional_kwargs"]["tool_calls"] = kept_extra
++            out.append(msg.model_copy(update=update))
++        else:
++            out.append(msg)
++    return out
++
++
++def _is_deepseek_chat_model(model: BaseChatModel) -> bool:
++    """True when ``model`` is a ChatOpenAI whose base URL targets DeepSeek.
++
++    Unwraps RunnableBinding layers (``bind_tools`` output) via ``.bound``.
++    """
++    try:
++        from langchain_openai import ChatOpenAI
++
++        candidate = model
++        for _ in range(4):
++            if isinstance(candidate, ChatOpenAI):
++                break
++            candidate = getattr(candidate, "bound", None)
++            if candidate is None:
++                return False
++        if not isinstance(candidate, ChatOpenAI):
++            return False
++        base = getattr(candidate, "openai_api_base", None) or getattr(
++            getattr(candidate, "root_client", None), "base_url", None
++        )
++        return isinstance(base, str) and "deepseek" in base
++    except Exception:  # pylint: disable=broad-exception-caught
++        return False
++
++
+ class _ObservedFallback(FallbackRunner):
+     """Fall back only on failures another endpoint could fix, and record it.
+ 

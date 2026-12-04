@@ -1,0 +1,14 @@
+diff --git a/third_party/mobile_use/config/llm.py b/third_party/mobile_use/config/llm.py
+index be9f509..f0dd6d3 100644
+--- a/third_party/mobile_use/config/llm.py
++++ b/third_party/mobile_use/config/llm.py
+@@ -69,6 +69,9 @@ class LLM(BaseModel):
+         if self.provider == "openai":
+             if not settings.OPENAI_API_KEY:
+                 raise Exception(f"{name} requires OPENAI_API_KEY in .env")
++        elif self.provider == "deepseek":
++            if not (settings.DEEPSEEK_API_KEY or os.environ.get("DEEPSEEK_API_KEY")):
++                raise Exception(f"{name} requires DEEPSEEK_API_KEY in .env")
+         elif self.provider == "google":
+             if not settings.GOOGLE_API_KEY:
+                 raise Exception(f"{name} requires GOOGLE_API_KEY in .env")

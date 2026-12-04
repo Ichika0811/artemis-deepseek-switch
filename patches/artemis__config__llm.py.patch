@@ -1,0 +1,36 @@
+diff --git a/artemis/config/llm.py b/artemis/config/llm.py
+index 641d2e1..b783645 100644
+--- a/artemis/config/llm.py
++++ b/artemis/config/llm.py
+@@ -59,14 +59,26 @@ __all__ = [
+ 
+ def lightweight_judge_default() -> "LLMWithFallback":
+     """Factory default for the lightweight judge nodes (pixel safety net and
+-    planner validation): a flash-lite model at temperature 0."""
++    planner validation): the active default backend at temperature 0.
++
++    Follows the planner node of the default LLM config, so the judge always
++    runs on whatever provider the install is configured for (DeepSeek after a
++    provider switch, Gemini on a native install) instead of hardcoding one.
++    Falls back to Gemini flash-lite if the config is unreadable. Fallback
++    retries the same model.
++    """
++    try:
++        planner = get_default_llm_config().planner
++        provider, model = planner.provider, planner.model
++    except Exception:  # pylint: disable=broad-exception-caught
++        provider, model = "google", "gemini-3.5-flash-lite"
+     return LLMWithFallback(
+-        provider="google",
+-        model="gemini-3.5-flash-lite",
++        provider=provider,
++        model=model,
+         temperature=0.0,
+         fallback=LLM(
+-            provider="google",
+-            model="gemini-3.1-flash-lite",
++            provider=provider,
++            model=model,
+             temperature=0.0,
+         ),
+     )

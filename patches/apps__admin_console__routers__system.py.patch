@@ -1,0 +1,69 @@
+diff --git a/apps/admin_console/routers/system.py b/apps/admin_console/routers/system.py
+index c8ce183..149ce42 100644
+--- a/apps/admin_console/routers/system.py
++++ b/apps/admin_console/routers/system.py
+@@ -265,7 +265,7 @@ class UpdateCredentialsRequest(BaseModel):
+ 
+     provider: str = Field(
+         default="google",
+-        description="Provider identifier (e.g. google, gemini, openai, anthropic, openrouter, ocr)",
++        description="Provider identifier (e.g. google, gemini, openai, deepseek, anthropic, openrouter, ocr)",
+     )
+     api_key: str = Field(description="The secret API key string to configure")
+     persist_to_env: bool = Field(
+@@ -278,7 +278,7 @@ class ValidateCredentialsRequest(BaseModel):
+ 
+     provider: str = Field(
+         default="google",
+-        description="Provider identifier (e.g. google, gemini, openai, anthropic, openrouter, ocr)",
++        description="Provider identifier (e.g. google, gemini, openai, deepseek, anthropic, openrouter, ocr)",
+     )
+     api_key: str = Field(description="The secret API key string to test")
+     base_url: str | None = Field(default=None, description="Optional custom base URL")
+@@ -294,7 +294,7 @@ async def get_credentials():
+     """
+     from artemis.config import settings
+ 
+-    providers = ("google", "openai", "anthropic", "openrouter", "ocr")
++    providers = ("google", "openai", "deepseek", "anthropic", "openrouter", "ocr")
+     status = {name: bool(settings.get_api_key(name)) for name in providers}
+     status["gemini"] = status["google"]
+     return {
+@@ -419,12 +419,16 @@ async def get_model_config_and_env():
+         "GOOGLE_API_KEY", "google"
+     )
+     openai_real = get_real_env_value("OPENAI_API_KEY", "openai")
++    deepseek_real = get_real_env_value("DEEPSEEK_API_KEY", "deepseek")
+     anthropic_real = get_real_env_value("ANTHROPIC_API_KEY", "anthropic")
+     openrouter_real = get_real_env_value("OPEN_ROUTER_API_KEY", "openrouter")
+     xai_real = get_real_env_value("XAI_API_KEY", "xai")
+     base_url_val = settings.OPENAI_BASE_URL or os.environ.get("OPENAI_BASE_URL")
+     if base_url_val and is_placeholder_key(base_url_val):
+         base_url_val = None
++    deepseek_base_url_val = settings.DEEPSEEK_BASE_URL or os.environ.get("DEEPSEEK_BASE_URL")
++    if deepseek_base_url_val and is_placeholder_key(deepseek_base_url_val):
++        deepseek_base_url_val = None
+     ocr_real = get_real_env_value("OCR_API_KEY", "ocr") or get_real_env_value(
+         "VISION_API_KEY", "ocr"
+     )
+@@ -444,6 +448,20 @@ async def get_model_config_and_env():
+             "preview": mask_key(openai_real),
+             "description": "OpenAI API key (GPT-4o, GPT-4o-mini)",
+         },
++        {
++            "name": "DEEPSEEK_API_KEY",
++            "provider": "deepseek",
++            "is_set": bool(deepseek_real),
++            "preview": mask_key(deepseek_real),
++            "description": "DeepSeek API key (deepseek-flash, deepseek-v4-pro)",
++        },
++        {
++            "name": "DEEPSEEK_BASE_URL",
++            "provider": "deepseek",
++            "is_set": bool(deepseek_base_url_val),
++            "preview": deepseek_base_url_val or "https://api.deepseek.com",
++            "description": "DeepSeek API endpoint (defaults to https://api.deepseek.com)",
++        },
+         {
+             "name": "ANTHROPIC_API_KEY",
+             "provider": "anthropic",
