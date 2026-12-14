@@ -126,6 +126,8 @@ QToolTip { background: $tooltip_bg; color: $text; border: 1px solid $tooltip_bor
 QFrame#card { background: $card_bg; border: 1px solid $card_border; border-radius: 14px; }
 QFrame#card QLabel { background: transparent; }
 QFrame#cardSep { background: $card_border; border: none; }
+QScrollArea#mainScroll { background: $page_bg; border: none; }
+QScrollArea#mainScroll > QWidget > QWidget { background: $page_bg; }
 #cardTitle { color: $card_title; font-weight: 600; font-size: 15px; }
 #hint { color: $muted; }
 QLineEdit { background: $input_bg; border: 1px solid $input_border; border-radius: 8px;
@@ -426,9 +428,23 @@ class MainWindow(QtWidgets.QWidget):
         if saved_geometry:
             self.restoreGeometry(saved_geometry)
 
-        root = QtWidgets.QVBoxLayout(self)
+        # Scroll rather than squeeze: below the content's natural height Qt
+        # would otherwise compress rows until text and button labels clip.
+        outer = QtWidgets.QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        self._scroll = QtWidgets.QScrollArea()
+        self._scroll.setObjectName("mainScroll")
+        self._scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
+        self._scroll.setWidgetResizable(True)
+        self._scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+        content = QtWidgets.QWidget()
+        content.setObjectName("mainContent")
+        root = QtWidgets.QVBoxLayout(content)
         root.setContentsMargins(14, 14, 14, 14)
         root.setSpacing(12)
+        self._scroll.setWidget(content)
+        outer.addWidget(self._scroll)
 
         # --- header + mode badge ---
         header = QtWidgets.QHBoxLayout()
@@ -440,7 +456,7 @@ class MainWindow(QtWidgets.QWidget):
         title = QtWidgets.QLabel("ARTEMIS DeepSeek 切换工具")
         title.setObjectName("title")
         subtitle = QtWidgets.QLabel(
-            "把全新安装的 ARTEMIS 一键适配 DeepSeek，并可在 DeepSeek / 原生 Gemini 之间自由切换"
+            "一键适配 DeepSeek，可在 DeepSeek / 原生 Gemini 之间切换"
             f"　·　v{switch.VERSION}"
         )
         subtitle.setObjectName("subtitle")
@@ -625,6 +641,12 @@ class MainWindow(QtWidgets.QWidget):
         # --- card depth ---
         for frame in (header_frame, card1, card_keys, card2, card3):
             _add_shadow(frame)
+
+        # Fixed cards keep their natural heights so a short window scrolls
+        # instead of compressing input rows; the log card stays flexible.
+        for frame in (header_frame, card1, card_keys, card2):
+            frame.setMinimumHeight(frame.sizeHint().height())
+        card3.setMinimumHeight(120)
 
         # --- restore last target ---
         saved = self._settings.value("target_path", "")
