@@ -494,7 +494,7 @@ class MainWindow(QtWidgets.QWidget):
         ck = QtWidgets.QVBoxLayout(card_keys)
         ck.setContentsMargins(16, 14, 16, 14)
         ck.setSpacing(8)
-        tk = QtWidgets.QLabel("② 密钥（保存进 <目录>\\.env，永不打印/外发）")
+        tk = QtWidgets.QLabel("② 密钥与接口地址（保存进 <目录>\\.env，永不打印/外发）")
         tk.setObjectName("cardTitle")
         ck.addWidget(tk)
         for var, key_name in (("DEEPSEEK_API_KEY", "deepseek"), ("GOOGLE_API_KEY", "google")):
@@ -519,6 +519,28 @@ class MainWindow(QtWidgets.QWidget):
             ck.addLayout(row)
             setattr(self, f"key_edit_{key_name}", edit)
             setattr(self, f"key_save_{key_name}", save)
+        # Custom OpenAI-compatible gateway for the DeepSeek provider. The value
+        # is written to <target>/.env as DEEPSEEK_BASE_URL; leaving it empty
+        # and saving resets to the public endpoint.
+        base_row = QtWidgets.QHBoxLayout()
+        base_lab = QtWidgets.QLabel("DEEPSEEK_BASE_URL")
+        base_lab.setMinimumWidth(150)
+        base_row.addWidget(base_lab)
+        self.base_edit = QtWidgets.QLineEdit()
+        self.base_edit.setText(switch.DEFAULT_DEEPSEEK_BASE_URL)
+        self.base_edit.setPlaceholderText(
+            "默认 https://api.deepseek.com；公司网关填 OpenAI 兼容根地址（可含 /v1）"
+        )
+        base_row.addWidget(self.base_edit, 1)
+        self.base_save = QtWidgets.QPushButton("保存")
+        self.base_save.clicked.connect(self._save_base_url)
+        base_row.addWidget(self.base_save)
+        ck.addLayout(base_row)
+        base_hint = QtWidgets.QLabel(
+            "网关需兼容 OpenAI（ARTEMIS 调用 <base>/chat/completions）；留空保存=恢复默认。"
+        )
+        base_hint.setObjectName("hint")
+        ck.addWidget(base_hint)
         root.addWidget(card_keys)
 
         # --- card 3: actions ---
@@ -696,15 +718,20 @@ class MainWindow(QtWidgets.QWidget):
 
         if not target:
             self.key_hint.setText("尚未检测目录")
+            self.base_edit.setText(switch.DEFAULT_DEEPSEEK_BASE_URL)
             return
         env = target / ".env"
         ds_set = g_set = False
+        base_url = ""
         if env.exists():
             for line in env.read_text(encoding="utf-8", errors="replace").splitlines():
                 if line.startswith("DEEPSEEK_API_KEY="):
                     ds_set = bool(line.split("=", 1)[1].strip())
                 elif line.startswith("GOOGLE_API_KEY="):
                     g_set = bool(line.split("=", 1)[1].strip())
+                elif line.startswith("DEEPSEEK_BASE_URL="):
+                    base_url = line.split("=", 1)[1].strip()
+        self.base_edit.setText(base_url or switch.DEFAULT_DEEPSEEK_BASE_URL)
         self.key_hint.setText(
             "DEEPSEEK_API_KEY：" + ("✅ 已填写" if ds_set else "⚠ 未填写")
             + "　GOOGLE_API_KEY：" + ("✅ 已填写" if g_set else "⚠ 未填写")
@@ -759,6 +786,7 @@ class MainWindow(QtWidgets.QWidget):
             self.adapt_btn, self.ds_btn, self.native_btn,
             self.verify_btn, self.status_btn, self.revert_btn,
             self.deploy_btn, self.key_save_deepseek, self.key_save_google,
+            self.base_save,
         ):
             btn.setEnabled(not busy)
 
@@ -796,6 +824,29 @@ class MainWindow(QtWidgets.QWidget):
         if cb.text().strip() == value:
             cb.clear()
             self._append("已清除剪贴板中的密钥副本。")
+
+    def _save_base_url(self) -> None:
+        target = self._target()
+        if not target:
+            QtWidgets.QMessageBox.warning(self, "缺少目录", "请先选择 ARTEMIS 目录")
+            return
+        value = self.base_edit.text().strip()
+        if any(ch.isspace() for ch in value):
+            QtWidgets.QMessageBox.warning(self, "地址无效", "接口地址不能包含空格或换行")
+            return
+        if value and not value.lower().startswith(("http://", "https://")):
+            QtWidgets.QMessageBox.warning(self, "地址无效", "请填写 http(s):// 开头的完整地址")
+            return
+        value = value.rstrip("/")
+        if value.lower().endswith("/chat/completions"):
+            value = value[: -len("/chat/completions")].rstrip("/")
+        argv = ["set-base-url", "deepseek", "--target", target]
+        if value and value != switch.DEFAULT_DEEPSEEK_BASE_URL:
+            argv += ["--url", value]
+        self._append(
+            "保存 DeepSeek 接口地址：" + (value or switch.DEFAULT_DEEPSEEK_BASE_URL)
+        )
+        self._spawn(argv)
 
     def _repaint_check(self, _on: bool) -> None:
         # QSS 下 indicator 有时不随状态重绘(与徽章同款 quirk):

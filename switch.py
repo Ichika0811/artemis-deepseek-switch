@@ -44,6 +44,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from urllib.parse import urlparse
 
 # Frozen (PyInstaller onefile) builds extract bundled data to _MEIPASS;
 # source runs resolve the tool directory from this file's location.
@@ -68,9 +69,11 @@ CONFIG_PAIRS = [
     ),
 ]
 
+DEFAULT_DEEPSEEK_BASE_URL = "https://api.deepseek.com"
+
 DEEPSEEK_ENV_LINES = [
     "DEEPSEEK_API_KEY=",
-    "DEEPSEEK_BASE_URL=https://api.deepseek.com",
+    f"DEEPSEEK_BASE_URL={DEFAULT_DEEPSEEK_BASE_URL}",
 ]
 
 # deploy: clone the upstream repo and install its dependencies. Patches and
@@ -495,6 +498,47 @@ def cmd_set_key(args) -> None:
     log(f"Verify with:  python switch.py verify --target {root}")
 
 
+def _normalize_base_url(raw: str | None) -> str:
+    """Validate and normalize an OpenAI-compatible API base URL.
+
+    Empty/None resets to the public DeepSeek endpoint. A trailing
+    ``/chat/completions`` is stripped because ChatOpenAI appends it itself.
+    """
+    value = (raw or "").strip().strip("'\"").strip()
+    if not value:
+        return DEFAULT_DEEPSEEK_BASE_URL
+    if any(ch.isspace() for ch in value):
+        fail("base URL contains whitespace - looks like a copy-paste error")
+    parsed = urlparse(value)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        fail(
+            f"invalid base URL {value!r}: expected an absolute http(s) URL, "
+            "e.g. https://gateway.example.com/v1"
+        )
+    value = value.rstrip("/")
+    if value.endswith("/chat/completions"):
+        log("  NOTE: used the API base root (stripped trailing /chat/completions)")
+        value = value[: -len("/chat/completions")].rstrip("/")
+    return value
+
+
+def cmd_set_base_url(args) -> None:
+    """Point the DeepSeek provider at a custom OpenAI-compatible gateway.
+
+    The company/self-hosted gateway must speak the OpenAI chat-completions
+    protocol: ARTEMIS calls ``<base>/chat/completions`` with the DeepSeek
+    model names from the config.
+    """
+    root = resolve_target(args)
+    url = _normalize_base_url(args.url)
+    _ensure_env_lines(root, warn_empty=False)
+    _set_env_key(root, "DEEPSEEK_BASE_URL", url)
+    log("")
+    log(f"DeepSeek API base URL: {url}")
+    log("The gateway must be OpenAI-compatible (ARTEMIS calls <base>/chat/completions).")
+    log(f"Verify with:  python switch.py verify --target {root}")
+
+
 def cmd_mode(args) -> None:
     if args.mode not in ("deepseek", "native"):
         fail(f"unknown mode {args.mode!r} (expected deepseek|native)")
@@ -736,7 +780,7 @@ def cmd_gen_patches(args) -> None:
 # CLI
 # --------------------------------------------------------------------------- #
 
-VERSION = "1.0.0"  # single source of truth: GUI title, `version` command and exe file info
+VERSION = "1.1.0"  # single source of truth: GUI title, `version` command and exe file info
 
 
 def main() -> None:
@@ -767,6 +811,22 @@ def main() -> None:
         help="skip 'uv sync' (clone only; install dependencies yourself)",
     )
     p_deploy.set_defaults(func=cmd_deploy)
+
+    p_base = sub.add_parser(
+        "set-base-url",
+        help="set a custom DeepSeek API base URL (OpenAI-compatible gateway)",
+    )
+    p_base.add_argument("--target", required=True, help="path to the ARTEMIS clone root")
+    p_base.add_argument(
+        "provider", choices=["deepseek"],
+        help="which provider (currently only 'deepseek')",
+    )
+    p_base.add_argument(
+        "--url", default=None,
+        help="API base root, e.g. https://gateway.example.com/v1; "
+             "omit or pass '' to reset to the default https://api.deepseek.com",
+    )
+    p_base.set_defaults(func=cmd_set_base_url)
 
     p_apply = sub.add_parser("apply", help="apply code patches to a fresh clone (one-time)")
     p_apply.add_argument("--target", required=True, help="path to the ARTEMIS clone root")

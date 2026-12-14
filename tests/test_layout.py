@@ -64,6 +64,16 @@ def main() -> None:
     assert win.target_edit.text() == deployed, win.target_edit.text()
     print("PASS deploy button present + busy wiring + target adoption")
 
+    # --- custom DeepSeek base URL field ---
+    assert win.base_edit.text() == switch_gui.switch.DEFAULT_DEEPSEEK_BASE_URL, \
+        win.base_edit.text()
+    assert win.base_save.isEnabled()
+    win._set_busy(True)
+    assert not win.base_save.isEnabled(), "base URL save must be disabled while busy"
+    win._set_busy(False)
+    assert win.base_save.isEnabled()
+    print("PASS base URL field + busy-state wiring")
+
     # --- ③-card alignment: checkbox left, status/revert right-aligned ---
     gap = win.status_btn.x() - (win.live_check.x() + win.live_check.width())
     assert gap > 40, f"stretch gap too small: {gap}px"

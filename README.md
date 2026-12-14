@@ -12,7 +12,7 @@
 
 | | 内容 |
 |---|---|
-| ✅ 做 | **部署**(`deploy`:克隆最新上游 + `uv sync` 装依赖)、一次性打代码补丁(`apply`)、日常切后端(`mode`)、校验安装(`verify`)、完全还原(`revert`)、**密钥写入 `.env`**(GUI ②填写保存 / CLI `set-key`,只写本机,值经 stdin 传递) |
+| ✅ 做 | **部署**(`deploy`:克隆最新上游 + `uv sync` 装依赖)、一次性打代码补丁(`apply`)、日常切后端(`mode`)、校验安装(`verify`)、完全还原(`revert`)、**密钥写入 `.env`**(GUI ②填写保存 / CLI `set-key`,只写本机,值经 stdin 传递)、**自定义 DeepSeek 接口地址**(GUI ② / CLI `set-base-url`,支持公司 OpenAI 兼容网关) |
 | ❌ 不做 | 密钥**永不打印、不进日志(双重过滤)、不进命令行参数、不发往任何服务**;交互输入不回显、保存后清空输入框并清理剪贴板;部署只接受**空目录/新路径**,绝不覆盖已有 ARTEMIS clone 或无关文件;**部署与适配是两个独立动作**(部署不会自动打补丁/切 DeepSeek);不替代 ARTEMIS(只是它的部署/适配/开关层) |
 
 ## 前置条件
@@ -41,7 +41,7 @@ python switch_gui.py        # 或 python build_exe.py 生成 exe
 1. 双击 `dist\Artemis-Switch.exe`(或 `python switch_gui.py`);
 2. **还没有 ARTEMIS?** 点 **「部署 ARTEMIS…」**,选一个**空文件夹**(可在选择窗口里新建)——自动从 GitHub 克隆最新版并 `uv sync` 装依赖(需 VPN/网络,可能几分钟);部署完成后目录会自动填入。已有 clone 则点「浏览…」选到它的根目录(路径会被记住,下次自动带出);
 3. 点 **「一键适配(补丁 + 切 DeepSeek)」**——等效于 CLI 的 `apply` + `mode deepseek`;
-4. 在 **② 密钥** 卡片粘贴你的 DeepSeek 官方 key(输入框全程掩码,可勾「显示」核对),点「保存」——只写入本机 `<目标目录>\.env`,保存后输入框立即清空、剪贴板中的密钥副本自动清除;
+4. 在 **② 密钥与接口地址** 卡片粘贴你的 DeepSeek key(输入框全程掩码,可勾「显示」核对),点「保存」——只写入本机 `<目标目录>\.env`,保存后输入框立即清空、剪贴板中的密钥副本自动清除;如果公司使用自建/代理的 DeepSeek 网关,在同一卡片的 **DEEPSEEK_BASE_URL** 填 OpenAI 兼容根地址并保存(留空保存=恢复默认);
 5. 点 **「校验配置」**(勾选「含真实调用」≈ 12 秒联网校验),看到全部 PASS 即可开始用 ARTEMIS。
 
 界面顶部有模式徽章(**DeepSeek / 原生 Gemini / 未适配**,自动检测);目录卡片会实时显示
@@ -59,6 +59,7 @@ python switch_gui.py        # 或 python build_exe.py 生成 exe
 | 一键适配(补丁 + 切 DeepSeek) | `apply` + `mode deepseek` | 第一次接入 |
 | 切换 DeepSeek / 切换原生 Gemini | `mode deepseek` / `mode native` | 日常换后端 |
 | ② 密钥卡片「保存」 | `set-key deepseek\|google`(值走 stdin) | 填/换 key |
+| ② DEEPSEEK_BASE_URL「保存」 | `set-base-url deepseek --url <url>` | 公司/自建网关时 |
 | 校验配置 | `verify`(勾选即含真实调用) | 装完/换 key 后 |
 | 查看状态 | `status` | 确认当前模式 |
 | 还原(撤销全部改动) | `revert`(有确认弹窗) | 想回到补丁前 |
@@ -87,6 +88,8 @@ python ..\artemis-deepseek-switch\switch.py mode --target . deepseek
 #    a) 手工编辑 .env:DEEPSEEK_API_KEY=<你的 DeepSeek 官方 key>
 #    b) 用工具写入(值走 stdin:粘贴后回车,不回显、不进命令行历史):
 #       python ..\artemis-deepseek-switch\switch.py set-key deepseek --target .
+#    c) 公司/自建网关?先设置接口地址(OpenAI 兼容根地址,可含 /v1):
+#       python ..\artemis-deepseek-switch\switch.py set-base-url deepseek --url https://gateway.example.com/v1 --target .
 
 # 5. 验证(配置解析 → 密钥解析 → 客户端构造 → 真实调用)
 python ..\artemis-deepseek-switch\switch.py verify --target .
@@ -108,16 +111,17 @@ python ..\artemis-deepseek-switch\switch.py status --target .         # 查看�
 | `apply --target <dir>` | 打 13 个代码补丁 | 每个 clone 仅一次 | 全部是 provider 无关增强,原生模式同样安全 |
 | `mode --target <dir> deepseek\|native` | 只重写两份 `artemis.jsonc` | 日常开关 | 瞬时、可逆、不碰源码 |
 | `set-key --target <dir> deepseek\|google` | 把 key 写入 `<dir>/.env`(替换或追加对应行) | 不想手编 .env 时 | 值从 stdin 读;控制台交互输入**无回显**,不进日志、不进命令行参数 |
+| `set-base-url deepseek --url <url> --target <dir>` | 自定义 DeepSeek 接口地址(写入 `DEEPSEEK_BASE_URL`) | 公司网关/代理 | 网关须 OpenAI 兼容(调用 `<base>/chat/completions`);省略 `--url` 恢复默认 |
 | `status --target <dir>` | 显示当前模式、补丁状态、key 是否已填 | 随时 | 显示 EMPTY 说明 key 未填 |
 | `verify --target <dir>` | 跑 5 项真实校验(见下) | 装完/换 key 后 | 默认用 `<dir>/.venv` 的 python |
 | `revert --target <dir>` | 还原源码 + 配置到打补丁前 | 放弃适配时 | 依赖 apply 时的备份 |
 | `gen-patches --repo <dir>` | 从已适配仓库重新生成 patches/ 与 templates/ | 维护者 | 见下文「维护」 |
-| `version` | 显示工具版本号(如 `artemis-switch 1.0.0`) | 报障/确认版本时 | 与 exe 属性里的文件版本一致(同一来源) |
+| `version` | 显示工具版本号(如 `artemis-switch 1.1.0`) | 报障/确认版本时 | 与 exe 属性里的文件版本一致(同一来源) |
 
 **`verify` 具体检查什么**(deepseek 模式下 5 项,原生模式只查配置与 GOOGLE 凭据):
 ① 一等 `deepseek` provider 枚举解析 → ② 当前配置用的是 deepseek → ③ `DEEPSEEK_API_KEY`
-已从 `.env` 解析到(只显示长度,不打印值)→ ④ 客户端经一等分支构造成功 → ⑤ 对
-api.deepseek.com 发一次真实补全并核对回复。
+已从 `.env` 解析到(只显示长度,不打印值)→ ④ 客户端经一等分支构造成功,且 base_url
+与 `DEEPSEEK_BASE_URL` 一致 → ⑤ 对当前 base_url 发一次真实补全并核对回复。
 
 常用附加参数:`verify --python <路径>` 指定目标解释器(默认 `<target>/.venv`);
 `verify --no-live` 跳过真实调用(离线环境)。
@@ -163,6 +167,12 @@ artemis-deepseek-switch/
   `--repo <其他 git 地址>` 指向镜像/内网仓库。
 - **部署报「目录非空」/「已经是一份 ARTEMIS 部署」**:部署只接受空目录或新路径,这是
   为了避免覆盖已有代码。已有 ARTEMIS 请直接点「一键适配」;想重新部署就换一个空文件夹。
+- **公司/自建 DeepSeek 网关**:在 GUI ② 的 **DEEPSEEK_BASE_URL** 填网关根地址并保存,或
+  `python switch.py set-base-url deepseek --url https://gateway.example.com/v1 --target <dir>`。
+  网关必须是 **OpenAI 兼容**接口(ARTEMIS 调用 `<base>/chat/completions`),模型名仍用配置里的
+  `deepseek-flash` 等;`verify` 会按该地址做真实调用。留空保存恢复 `https://api.deepseek.com`。
+- **注意区分**:本工具管理 ARTEMIS 的 `DEEPSEEK_BASE_URL`;Claude Code 的
+  `ANTHROPIC_BASE_URL` 不归本工具管理。
 - **部署成功,但「一键适配」报补丁打不上**:13 个补丁是针对上游 `351ca84` 生成的。
   `deploy` 默认拉最新版,若上游已经有新提交,补丁可能不兼容——此时可改用与补丁同版本的
   上游代码(checkout `351ca84`),或在适配仓库里跑

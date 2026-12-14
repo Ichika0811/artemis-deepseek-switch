@@ -6,7 +6,8 @@ Runs inside the target environment (invoked by switch.py verify, which passes
 the target's own python). Checks depend on the active mode:
 
   deepseek: provider enum -> config parse -> credential resolution -> client
-            construction -> one real completion against api.deepseek.com
+            construction -> one real completion against the configured base URL
+            (DEEPSEEK_BASE_URL, default api.deepseek.com)
   native:   config parse -> GOOGLE credential presence
 
 The API key is never printed. Requires the target's venv to have the ARTEMIS
@@ -66,14 +67,22 @@ def main() -> None:
         assert key is not None, "DEEPSEEK_API_KEY not resolved from .env"
         ok(f"DEEPSEEK_API_KEY resolved (len={len(key.get_secret_value())})")
 
-        # 4. Client construction through the first-class branch
+        # 4. Client construction through the first-class branch. Compare
+        # against the configured DEEPSEEK_BASE_URL, not a hard-coded host:
+        # company gateways are legitimate and must pass too.
+        expected_base = str(
+            settings.DEEPSEEK_BASE_URL or "https://api.deepseek.com"
+        ).rstrip("/")
         ep = ModelEndpoint(provider=ModelProvider.DEEPSEEK, model_name=planner.model)
         model = ModelFactory.create_model(ep)
         base = getattr(model, "openai_api_base", None) or getattr(
             getattr(model, "root_client", None), "base_url", None
         )
-        assert isinstance(base, str) and "deepseek" in base, f"unexpected base_url: {base}"
-        ok(f"client -> {type(model).__name__}(base_url={base})")
+        base_str = str(base) if base is not None else ""
+        assert base_str.rstrip("/") == expected_base, (
+            f"unexpected base_url: {base_str!r} (configured: {expected_base!r})"
+        )
+        ok(f"client -> {type(model).__name__}(base_url={base_str})")
 
         # 5. One real completion (bounded: a hanging network must not hang us)
         if not args.no_live:
@@ -89,7 +98,7 @@ def main() -> None:
                 out = asyncio.run(asyncio.wait_for(one_call(), timeout=90))
             except TimeoutError:
                 print("FAIL: live call timed out after 90s - check the network "
-                      "(api.deepseek.com), then retry or use --no-live")
+                      f"({expected_base}), then retry or use --no-live")
                 sys.exit(1)
             # startswith (not "in"): a model that merely quotes the instruction
             # back must NOT pass the check.
