@@ -125,6 +125,7 @@ QToolTip { background: $tooltip_bg; color: $text; border: 1px solid $tooltip_bor
 #modeBadge[state="none"]     { background: $badge_none; color: white; }
 QFrame#card { background: $card_bg; border: 1px solid $card_border; border-radius: 14px; }
 QFrame#card QLabel { background: transparent; }
+QFrame#cardSep { background: $card_border; border: none; }
 #cardTitle { color: $card_title; font-weight: 600; font-size: 15px; }
 #hint { color: $muted; }
 QLineEdit { background: $input_bg; border: 1px solid $input_border; border-radius: 8px;
@@ -492,8 +493,8 @@ class MainWindow(QtWidgets.QWidget):
         card_keys = QtWidgets.QFrame()
         card_keys.setObjectName("card")
         ck = QtWidgets.QVBoxLayout(card_keys)
-        ck.setContentsMargins(16, 14, 16, 14)
-        ck.setSpacing(8)
+        ck.setContentsMargins(16, 16, 16, 16)
+        ck.setSpacing(10)
         tk = QtWidgets.QLabel("② 密钥与接口地址（保存进 <目录>\\.env，永不打印/外发）")
         tk.setObjectName("cardTitle")
         ck.addWidget(tk)
@@ -519,6 +520,12 @@ class MainWindow(QtWidgets.QWidget):
             ck.addLayout(row)
             setattr(self, f"key_edit_{key_name}", edit)
             setattr(self, f"key_save_{key_name}", save)
+        # Visual separation between credentials and the endpoint setting:
+        # three input rows plus a hint read as one dense block otherwise.
+        sep = QtWidgets.QFrame()
+        sep.setObjectName("cardSep")
+        sep.setFixedHeight(1)
+        ck.addWidget(sep)
         # Custom OpenAI-compatible gateway for the DeepSeek provider. The value
         # is written to <target>/.env as DEEPSEEK_BASE_URL; leaving it empty
         # and saving resets to the public endpoint.
@@ -531,16 +538,15 @@ class MainWindow(QtWidgets.QWidget):
         self.base_edit.setPlaceholderText(
             "默认 https://api.deepseek.com；公司网关填 OpenAI 兼容根地址（可含 /v1）"
         )
+        self.base_edit.setToolTip(
+            "写入 <目录>\\.env 的 DEEPSEEK_BASE_URL；网关须兼容 OpenAI"
+            "（ARTEMIS 调用 <base>/chat/completions）；留空保存=恢复默认。"
+        )
         base_row.addWidget(self.base_edit, 1)
         self.base_save = QtWidgets.QPushButton("保存")
         self.base_save.clicked.connect(self._save_base_url)
         base_row.addWidget(self.base_save)
         ck.addLayout(base_row)
-        base_hint = QtWidgets.QLabel(
-            "网关需兼容 OpenAI（ARTEMIS 调用 <base>/chat/completions）；留空保存=恢复默认。"
-        )
-        base_hint.setObjectName("hint")
-        ck.addWidget(base_hint)
         root.addWidget(card_keys)
 
         # --- card 3: actions ---
