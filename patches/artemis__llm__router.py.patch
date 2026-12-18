@@ -1,5 +1,5 @@
 diff --git a/artemis/llm/router.py b/artemis/llm/router.py
-index f2e6b42..64940e9 100644
+index f2e6b42..f62840c 100644
 --- a/artemis/llm/router.py
 +++ b/artemis/llm/router.py
 @@ -42,6 +42,7 @@ class ModelProvider(StrEnum):
@@ -18,13 +18,11 @@ index f2e6b42..64940e9 100644
              "ollama": cls.OLLAMA,
              "vllm": cls.VLLM,
              "custom": cls.CUSTOM,
-@@ -330,6 +332,34 @@ class ModelFactory:
+@@ -330,6 +332,62 @@ class ModelFactory:
                  kwargs["temperature"] = 1.0
              return ChatAnthropic(**{k: v for k, v in kwargs.items() if v is not None})
  
 +        elif provider == ModelProvider.DEEPSEEK:
-+            from langchain_openai import ChatOpenAI
-+
 +            api_key = (
 +                endpoint.api_key
 +                or (
@@ -38,6 +36,34 @@ index f2e6b42..64940e9 100644
 +            base_url = endpoint.api_base or (
 +                str(settings.DEEPSEEK_BASE_URL) if settings.DEEPSEEK_BASE_URL else None
 +            )
++            protocol = (
++                str(getattr(settings, "DEEPSEEK_API_PROTOCOL", None) or "")
++                or os.environ.get("DEEPSEEK_API_PROTOCOL")
++                or "openai-completions"
++            ).strip().lower()
++            if protocol == "anthropic-messages":
++                from langchain_anthropic import ChatAnthropic
++
++                kwargs = {
++                    "model": endpoint.model_name,
++                    "temperature": endpoint.temperature,
++                    "max_tokens": endpoint.max_tokens,
++                    "api_key": api_key,
++                    "timeout": endpoint.timeout_seconds,
++                }
++                if base_url:
++                    kwargs["base_url"] = base_url
++                budget = endpoint.thinking_budget
++                if not budget and endpoint.reasoning_effort:
++                    effort_map = {"low": 2048, "medium": 8192, "high": 32768}
++                    budget = effort_map.get(endpoint.reasoning_effort.lower())
++                if budget:
++                    kwargs["thinking"] = {"type": "enabled", "budget_tokens": budget}
++                    kwargs["temperature"] = 1.0
++                return ChatAnthropic(**{k: v for k, v in kwargs.items() if v is not None})
++
++            from langchain_openai import ChatOpenAI
++
 +            kwargs = {
 +                "model": endpoint.model_name,
 +                "temperature": endpoint.temperature,
@@ -46,6 +72,8 @@ index f2e6b42..64940e9 100644
 +                "base_url": base_url or "https://api.deepseek.com",
 +                "timeout": endpoint.timeout_seconds,
 +            }
++            if protocol == "openai-responses":
++                kwargs["use_responses_api"] = True
 +            if endpoint.reasoning_effort:
 +                kwargs["reasoning_effort"] = endpoint.reasoning_effort
 +            return ChatOpenAI(**{k: v for k, v in kwargs.items() if v is not None})

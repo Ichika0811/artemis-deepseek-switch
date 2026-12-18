@@ -65,24 +65,37 @@ def main() -> None:
         # 3. Credential resolution (value masked, never printed)
         key = settings.get_api_key("deepseek")
         assert key is not None, "DEEPSEEK_API_KEY not resolved from .env"
-        ok(f"DEEPSEEK_API_KEY resolved (len={len(key.get_secret_value())})")
+        secret = key.get_secret_value()
+        ok(f"DEEPSEEK_API_KEY resolved (len={len(secret)})")
 
         # 4. Client construction through the first-class branch. Compare
         # against the configured DEEPSEEK_BASE_URL, not a hard-coded host:
-        # company gateways are legitimate and must pass too.
-        expected_base = str(
-            settings.DEEPSEEK_BASE_URL or "https://api.deepseek.com"
-        ).rstrip("/")
+        # third-party relays and self-hosted gateways are legitimate too.
+        protocol = (
+            str(getattr(settings, "DEEPSEEK_API_PROTOCOL", None) or "")
+            or os.environ.get("DEEPSEEK_API_PROTOCOL")
+            or "openai-completions"
+        ).strip().lower()
+        default_base = (
+            "https://api.deepseek.com/anthropic"
+            if protocol == "anthropic-messages"
+            else "https://api.deepseek.com"
+        )
+        expected_base = str(settings.DEEPSEEK_BASE_URL or default_base).rstrip("/")
         ep = ModelEndpoint(provider=ModelProvider.DEEPSEEK, model_name=planner.model)
         model = ModelFactory.create_model(ep)
-        base = getattr(model, "openai_api_base", None) or getattr(
-            getattr(model, "root_client", None), "base_url", None
+        base = (
+            getattr(model, "openai_api_base", None)
+            or getattr(model, "anthropic_api_url", None)
+            or getattr(getattr(model, "_client", None), "base_url", None)
+            or getattr(getattr(model, "root_client", None), "base_url", None)
         )
         base_str = str(base) if base is not None else ""
         assert base_str.rstrip("/") == expected_base, (
-            f"unexpected base_url: {base_str!r} (configured: {expected_base!r})"
+            f"unexpected base_url: {base_str!r} (configured: {expected_base!r}, "
+            f"protocol: {protocol})"
         )
-        ok(f"client -> {type(model).__name__}(base_url={base_str})")
+        ok(f"client -> {type(model).__name__}(base_url={base_str}, protocol={protocol})")
 
         # 5. One real completion (bounded: a hanging network must not hang us)
         if not args.no_live:
@@ -96,9 +109,55 @@ def main() -> None:
 
             try:
                 out = asyncio.run(asyncio.wait_for(one_call(), timeout=90))
-            except TimeoutError:
+            except (TimeoutError, asyncio.TimeoutError):
                 print("FAIL: live call timed out after 90s - check the network "
                       f"({expected_base}), then retry or use --no-live")
+                sys.exit(1)
+            except Exception as exc:  # noqa: BLE001 - turn HTML-200 traps into a hint
+                hint = ""
+                base_clean = expected_base.rstrip("/")
+                if base_clean != default_base:
+                    if protocol == "anthropic-messages":
+                        hint = (
+                            "\nHINT: the live call failed against the configured base URL. "
+                            "Anthropic Messages bases are the API root WITHOUT /v1 (the "
+                            "Anthropic SDK appends /v1/messages itself, as in Claude Code / "
+                            "DSH); check the API key/model and confirm the root from your "
+                            "provider's docs (DeepSeek official: "
+                            "https://api.deepseek.com/anthropic). The tool requests the "
+                            "address exactly as configured; update it with set-base-url."
+                        )
+                    elif base_clean.endswith("/v1"):
+                        hint = (
+                            "\nHINT: the live call failed against the configured base URL. "
+                            "Check the API key/model, and confirm with your provider's docs "
+                            "that the OpenAI-compatible API really lives at this address "
+                            "(some relays serve it at the root or under another prefix; "
+                            "update it with set-base-url if needed)."
+                        )
+                    else:
+                        proto_name = (
+                            "Responses API" if protocol == "openai-responses"
+                            else "Chat Completions"
+                        )
+                        endpoint_suffix = (
+                            "/responses" if protocol == "openai-responses"
+                            else "/chat/completions"
+                        )
+                        hint = (
+                            f"\nHINT: the live call failed against the configured base URL. "
+                            f"ARTEMIS uses the OpenAI {proto_name} protocol, whose SDK "
+                            f"appends {endpoint_suffix} directly - so DEEPSEEK_BASE_URL must "
+                            "include the OpenAI-compatible API root from your provider's "
+                            f"docs, commonly /v1 (e.g. {base_clean}/v1). Anthropic-style "
+                            "tools (Claude Code / DSH) omit /v1 because their SDK adds "
+                            "/v1/messages itself; do not copy their base URL as-is. Some "
+                            "relays answer a wrong path with HTTP 200 + an HTML page, which "
+                            "LangChain reports as a confusing parse error. The tool requests "
+                            "the address exactly as configured; update it with set-base-url."
+                        )
+                detail = str(exc).replace(secret, "***") if secret else str(exc)
+                print(f"FAIL: live call failed ({type(exc).__name__}: {detail}){hint}")
                 sys.exit(1)
             # startswith (not "in"): a model that merely quotes the instruction
             # back must NOT pass the check.

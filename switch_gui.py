@@ -55,102 +55,135 @@ SINGLE_INSTANCE_NAME = f"artemis-switch-gui-{getpass.getuser()}"
 # dict and tests/test_layout.py reads the same values for its pixel
 # assertions, so a theme edit can never drift between UI and tests.
 PALETTE = {
-    # surfaces
-    "page_bg": "#0f1420",          # window background: near-black navy
-    "card_bg": "#161e30",          # cards: one step lighter than the page
-    "card_border": "#26324a",
-    "card_title": "#f0f4ff",
-    "text": "#e6ebf7",             # default foreground
-    "muted": "#8e9bb5",            # hints / secondary text
-    # header
-    "header_left": "#1d3f96",
-    "header_right": "#3b74e8",
-    "header_subtitle": "#b9c8ee",
+    # surfaces: matte graphite chassis (bench-instrument palette)
+    "page_bg": "#0e1013",
+    "card_bg": "#16191e",
+    "card_border": "#2a3038",
+    "card_title": "#f1f3f6",
+    "text": "#e7eaee",             # default foreground
+    "muted": "#8e97a4",            # hints / secondary text
+    "placeholder": "#6d7582",
+    # header plate (quiet two-tone graphite, not a gradient banner)
+    "header_left": "#1a1d22",
+    "header_right": "#22262c",
+    "header_border": "#30363f",
+    "header_subtitle": "#98a1ad",
     # inputs
-    "input_bg": "#0d1424",
-    "input_border": "#2b3854",
-    "input_hover": "#3b4b6d",
-    # accent / primary action
-    "accent": "#4f8cff",
-    "accent_strong": "#2f63d8",
-    "primary_top": "#4f8cff",
-    "primary_hover": "#3f7df0",
-    "primary_pressed": "#2a56c0",
-    "primary_disabled_bg": "#243352",
-    "primary_disabled_text": "#7284a6",
+    "input_bg": "#0b0d10",
+    "input_border": "#2e343e",
+    "input_hover": "#414955",
+    # signal accent (glacier teal): primary action, focus and checked state only
+    "accent": "#4fb3c4",
+    "accent_strong": "#3596a8",
+    "primary_top": "#67cddd",
+    "primary_hover": "#7ad6e4",
+    "primary_pressed": "#2a7f8f",
+    "primary_text": "#081315",
+    "primary_disabled_bg": "#1c2a2e",
+    "primary_disabled_text": "#5f747a",
     # secondary / default buttons
-    "secondary_bg": "#1a2336",
-    "secondary_hover": "#223154",
-    "secondary_pressed": "#273a63",
-    "secondary_border": "#2f3d5c",
-    "button_disabled_bg": "#151d2e",
-    "button_disabled_text": "#67748f",
-    "button_disabled_border": "#232e47",
+    "secondary_bg": "#1b1f25",
+    "secondary_hover": "#232831",
+    "secondary_pressed": "#2a3039",
+    "secondary_border": "#343b45",
+    "button_disabled_bg": "#15181c",
+    "button_disabled_text": "#616a76",
+    "button_disabled_border": "#252a31",
     # danger
-    "danger_bg": "#201318",
-    "danger_text": "#f87171",
-    "danger_border": "#5b2a2a",
-    "danger_hover_bg": "#2a161a",
-    "danger_pressed_bg": "#3a1c20",
+    "danger_bg": "#1d1414",
+    "danger_text": "#e06c6c",
+    "danger_border": "#4d2a2a",
+    "danger_hover_bg": "#27191a",
+    "danger_pressed_bg": "#322022",
     # checkbox
-    "check_border": "#4a5878",
-    # log pane (darkest surface — recedes behind the cards)
-    "log_bg": "#0a0f1a",
-    "log_border": "#26324a",
-    "log_text": "#c9d3e6",
+    "check_border": "#525c69",
+    # log pane (darkest surface — recedes behind the panels)
+    "log_bg": "#090b0d",
+    "log_border": "#262b32",
+    "log_text": "#c7ced8",
     # misc
-    "scroll_handle": "#33415f",
-    "scroll_handle_hover": "#465781",
-    "tooltip_bg": "#1b2438",
-    "tooltip_border": "#3a4a6b",
-    # mode badges
-    "badge_deepseek": "#15803d",
-    "badge_native": "#b45309",
-    "badge_none": "#4a5878",
+    "scroll_handle": "#343b45",
+    "scroll_handle_hover": "#4a5360",
+    "tooltip_bg": "#1c2026",
+    "tooltip_border": "#3b434e",
+    # status lamp plates: background / text / border per state
+    "badge_deepseek": "#17261f",
+    "badge_deepseek_text": "#74d3a1",
+    "badge_deepseek_border": "#2e5a46",
+    "badge_native": "#172330",
+    "badge_native_text": "#82b8e8",
+    "badge_native_border": "#2f4d6b",
+    "badge_none": "#1c2026",
+    "badge_none_text": "#9aa3af",
+    "badge_none_border": "#3a424d",
+    "status_ok": "#74d3a1",
 }
 
 _QSS_TEMPLATE = """
-* { font-family: "Segoe UI", "Microsoft YaHei", sans-serif; font-size: 13px; }
+* { font-family: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; font-size: 13px; }
 QWidget { background: $page_bg; color: $text; }
 QToolTip { background: $tooltip_bg; color: $text; border: 1px solid $tooltip_border;
            padding: 4px 8px; }
 #header { background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-          stop:0 $header_left, stop:1 $header_right); border-radius: 14px; }
+          stop:0 $header_left, stop:1 $header_right);
+          border: 1px solid $header_border; border-left: 3px solid $accent;
+          border-radius: 6px; }
 #header QLabel { background: transparent; }
-#title { color: white; font-size: 22px; font-weight: 600; }
+#title { color: $card_title; font-size: 20px; font-weight: 600; }
 #subtitle { color: $header_subtitle; font-size: 12px; }
-#modeBadge { border-radius: 13px; padding: 6px 16px; font-weight: 600; font-size: 12px; }
-#modeBadge[state="deepseek"] { background: $badge_deepseek; color: white; }
-#modeBadge[state="native"]   { background: $badge_native; color: white; }
-#modeBadge[state="none"]     { background: $badge_none; color: white; }
-QFrame#card { background: $card_bg; border: 1px solid $card_border; border-radius: 14px; }
+#modeBadge { border-radius: 4px; padding: 5px 12px; font-weight: 600; font-size: 12px;
+             border: 1px solid $badge_none_border; }
+#modeBadge[state="deepseek"] { background: $badge_deepseek; color: $badge_deepseek_text;
+                               border-color: $badge_deepseek_border; }
+#modeBadge[state="native"]   { background: $badge_native; color: $badge_native_text;
+                               border-color: $badge_native_border; }
+#modeBadge[state="none"]     { background: $badge_none; color: $badge_none_text;
+                               border-color: $badge_none_border; }
+QFrame#card { background: $card_bg; border: 1px solid $card_border; border-radius: 6px; }
 QFrame#card QLabel { background: transparent; }
 QFrame#cardSep { background: $card_border; border: none; }
 QScrollArea#mainScroll { background: $page_bg; border: none; }
 QScrollArea#mainScroll > QWidget > QWidget { background: $page_bg; }
-#cardTitle { color: $card_title; font-weight: 600; font-size: 15px; }
-#hint { color: $muted; }
-QLineEdit { background: $input_bg; border: 1px solid $input_border; border-radius: 8px;
+#cardTitle { color: $card_title; font-weight: 600; font-size: 14px; }
+#fieldLabel { color: $muted; font-family: "Cascadia Mono", Consolas, monospace;
+              font-size: 12px; }
+#hint { color: $muted; font-size: 12px; }
+QLineEdit { background: $input_bg; border: 1px solid $input_border; border-radius: 5px;
             padding: 7px 10px; selection-background-color: $accent_strong;
-            selection-color: white; }
+            selection-color: $primary_text; }
 QLineEdit:hover { border-color: $input_hover; }
 QLineEdit:focus { border: 1px solid $accent; }
+QComboBox { background: $input_bg; border: 1px solid $input_border; border-radius: 5px;
+            padding: 7px 10px; color: $text; selection-background-color: $accent_strong;
+            selection-color: $primary_text; }
+QComboBox:hover { border-color: $input_hover; }
+QComboBox:focus { border-color: $accent; }
+QComboBox QAbstractItemView { background: $input_bg; color: $text;
+            border: 1px solid $input_border;
+            selection-background-color: $accent_strong; selection-color: $primary_text; }
+QComboBox QAbstractItemView::item { padding: 6px 10px; }
+QListWidget { background: $input_bg; border: 1px solid $input_border; border-radius: 5px;
+              padding: 4px; outline: none; }
+QListWidget::item { padding: 6px 8px; border-radius: 3px; }
+QListWidget::item:hover { background: $secondary_hover; }
+QListWidget::item:selected { background: $accent_strong; color: $primary_text; }
 QPushButton { background: $secondary_bg; color: $text; border: 1px solid $secondary_border;
-              border-radius: 8px; padding: 9px 18px; font-weight: 500; }
-QPushButton:hover { background: $secondary_hover; border-color: $accent; }
+              border-radius: 5px; padding: 8px 16px; font-weight: 500; }
+QPushButton:hover { background: $secondary_hover; border-color: $input_hover; }
+QPushButton:focus { border-color: $accent; }
 QPushButton:pressed { background: $secondary_pressed; }
 QPushButton:disabled { background: $button_disabled_bg; color: $button_disabled_text;
                        border-color: $button_disabled_border; }
 QPushButton#primary { background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-                      stop:0 $primary_top, stop:1 $accent_strong); color: white;
-                      border: none; }
+                      stop:0 $primary_top, stop:1 $accent_strong); color: $primary_text;
+                      border: none; font-weight: 600; }
 QPushButton#primary:hover { background: $primary_hover; }
 QPushButton#primary:pressed { background: $primary_pressed; }
 QPushButton#primary:disabled { background: $primary_disabled_bg;
                                color: $primary_disabled_text; }
 QPushButton#secondary { background: $secondary_bg; color: $text;
                         border: 1px solid $secondary_border; }
-QPushButton#secondary:hover { background: $secondary_hover; border-color: $accent; }
+QPushButton#secondary:hover { background: $secondary_hover; border-color: $input_hover; }
 QPushButton#secondary:pressed { background: $secondary_pressed; }
 QPushButton#secondary:disabled { background: $button_disabled_bg;
                                  color: $button_disabled_text;
@@ -159,34 +192,24 @@ QPushButton#danger { background: $danger_bg; color: $danger_text;
                      border: 1px solid $danger_border; }
 QPushButton#danger:hover { background: $danger_hover_bg; border-color: $danger_text; }
 QPushButton#danger:pressed { background: $danger_pressed_bg; }
-QCheckBox { background: transparent; spacing: 6px; }
+QCheckBox { background: transparent; spacing: 6px; color: $text; }
 QCheckBox::indicator { width: 16px; height: 16px; border: 1px solid $check_border;
-                       border-radius: 4px; background: $input_bg; }
+                       border-radius: 3px; background: $input_bg; }
 QCheckBox::indicator:hover { border-color: $accent; }
 QCheckBox::indicator:checked { background: $accent; border-color: $accent; }
 QPlainTextEdit#log { background: $log_bg; color: $log_text; border: 1px solid $log_border;
-                     border-radius: 12px;
+                     border-radius: 6px;
                      font-family: "Cascadia Mono", Consolas, monospace; font-size: 12px;
-                     padding: 8px; selection-background-color: $accent_strong;
-                     selection-color: white; }
-QScrollBar:vertical { background: transparent; width: 10px; margin: 2px; }
-QScrollBar::handle:vertical { background: $scroll_handle; border-radius: 4px;
+                     padding: 10px; selection-background-color: $accent_strong;
+                     selection-color: $primary_text; }
+QScrollBar:vertical { background: transparent; width: 9px; margin: 2px; }
+QScrollBar::handle:vertical { background: $scroll_handle; border-radius: 3px;
                               min-height: 24px; }
 QScrollBar::handle:vertical:hover { background: $scroll_handle_hover; }
 QScrollBar::add-line, QScrollBar::sub-line { height: 0; }
 """
 
 QSS = Template(_QSS_TEMPLATE).substitute(PALETTE)
-
-
-def _add_shadow(widget: QtWidgets.QWidget) -> None:
-    """Soft drop shadow under cards and the header (depth without image assets)."""
-    effect = QtWidgets.QGraphicsDropShadowEffect(widget)
-    effect.setBlurRadius(18)
-    effect.setOffset(0, 3)
-    # A dark page needs a stronger shadow than a light one to read as depth.
-    effect.setColor(QtGui.QColor(0, 0, 0, 90))
-    widget.setGraphicsEffect(effect)
 
 
 def _resource(name: str) -> str:
@@ -205,9 +228,9 @@ def _dark_palette() -> QtGui.QPalette:
     pal.setColor(QtGui.QPalette.Text, QtGui.QColor(PALETTE["text"]))
     pal.setColor(QtGui.QPalette.Button, QtGui.QColor(PALETTE["secondary_bg"]))
     pal.setColor(QtGui.QPalette.ButtonText, QtGui.QColor(PALETTE["text"]))
-    pal.setColor(QtGui.QPalette.PlaceholderText, QtGui.QColor(PALETTE["muted"]))
+    pal.setColor(QtGui.QPalette.PlaceholderText, QtGui.QColor(PALETTE["placeholder"]))
     pal.setColor(QtGui.QPalette.Highlight, QtGui.QColor(PALETTE["accent_strong"]))
-    pal.setColor(QtGui.QPalette.HighlightedText, QtGui.QColor("white"))
+    pal.setColor(QtGui.QPalette.HighlightedText, QtGui.QColor(PALETTE["primary_text"]))
     pal.setColor(QtGui.QPalette.ToolTipBase, QtGui.QColor(PALETTE["tooltip_bg"]))
     pal.setColor(QtGui.QPalette.ToolTipText, QtGui.QColor(PALETTE["text"]))
     return pal
@@ -280,6 +303,54 @@ class Worker(QtCore.QThread):
             sys.stdout, sys.stderr, sys.argv, sys.stdin = old_out, old_err, old_argv, old_stdin
             stream.flush()
         self.finished_code.emit(code)
+
+
+class ModelFetchWorker(QtCore.QThread):
+    """Fetch the gateway model list off the UI thread (key never logged).
+
+    DSH-style discovery uses the form's CURRENT endpoint (and a key draft when
+    the user has typed one but not saved it yet); the saved .env values are
+    the fallback. The address is requested exactly as typed - no path
+    guessing or rewriting. Nothing is persisted by this worker.
+    """
+
+    done = Signal(list, str)  # (model_ids, error)
+
+    def __init__(
+        self,
+        target: str,
+        base_override: str = "",
+        key_override: str = "",
+        protocol_override: str = "",
+    ) -> None:
+        super().__init__()
+        self._target = target
+        self._base_override = base_override.strip()
+        self._key_override = key_override.strip()
+        self._protocol_override = protocol_override.strip()
+
+    def run(self) -> None:  # noqa: D401 - Qt entry point
+        try:
+            saved_base, saved_key = switch.load_deepseek_env(Path(self._target))
+            protocol = (
+                self._protocol_override
+                or switch.load_protocol(Path(self._target))
+            )
+            base = self._base_override or saved_base
+            try:
+                base, _notes = switch._prepare_base_url(base, protocol)
+            except ValueError as exc:
+                raise RuntimeError(str(exc)) from None
+            key = self._key_override or saved_key
+            if not key:
+                raise RuntimeError(
+                    "DEEPSEEK_API_KEY 为空：请先在②粘贴密钥并点「保存」"
+                )
+            models = switch.fetch_gateway_models(base, key, protocol=protocol)
+            self.done.emit(models, "")
+        except Exception as exc:  # noqa: BLE001
+            message = str(exc) or type(exc).__name__
+            self.done.emit([], message)
 
 
 class SingleInstanceGuard(QtCore.QObject):
@@ -407,6 +478,9 @@ class MainWindow(QtWidgets.QWidget):
         self.resize(880, 800)
         self.setMinimumSize(720, 660)
         self._worker: Worker | None = None
+        self._model_worker: ModelFetchWorker | None = None
+        self._model_fetch_target: str | None = None
+        self._model_fetch_protocol: str | None = None
 
         self._settings = _make_settings()
         # One-time migration from the pre-INI build, which stored settings in
@@ -441,14 +515,14 @@ class MainWindow(QtWidgets.QWidget):
         content = QtWidgets.QWidget()
         content.setObjectName("mainContent")
         root = QtWidgets.QVBoxLayout(content)
-        root.setContentsMargins(14, 14, 14, 14)
-        root.setSpacing(12)
+        root.setContentsMargins(16, 12, 16, 12)
+        root.setSpacing(10)
         self._scroll.setWidget(content)
         outer.addWidget(self._scroll)
 
         # --- header + mode badge ---
         header = QtWidgets.QHBoxLayout()
-        header.setContentsMargins(18, 14, 18, 14)
+        header.setContentsMargins(16, 10, 14, 10)
         header_frame = QtWidgets.QFrame()
         header_frame.setObjectName("header")
         header_frame.setLayout(header)
@@ -456,8 +530,8 @@ class MainWindow(QtWidgets.QWidget):
         title = QtWidgets.QLabel("ARTEMIS DeepSeek 切换工具")
         title.setObjectName("title")
         subtitle = QtWidgets.QLabel(
-            "一键适配 DeepSeek，可在 DeepSeek / 原生 Gemini 之间切换"
-            f"　·　v{switch.VERSION}"
+            "在 DeepSeek 与原生 Gemini 之间切换"
+            f"（v{switch.VERSION}）"
         )
         subtitle.setObjectName("subtitle")
         head_text.addWidget(title)
@@ -466,15 +540,15 @@ class MainWindow(QtWidgets.QWidget):
         self.badge = QtWidgets.QLabel("未适配")
         self.badge.setObjectName("modeBadge")
         self.badge.setProperty("state", "none")
-        header.addWidget(self.badge, 0, QtCore.Qt.AlignTop)
+        header.addWidget(self.badge, 0, QtCore.Qt.AlignVCenter)
         root.addWidget(header_frame)
 
         # --- card 1: target ---
         card1 = QtWidgets.QFrame()
         card1.setObjectName("card")
         c1 = QtWidgets.QVBoxLayout(card1)
-        c1.setContentsMargins(16, 14, 16, 14)
-        c1.setSpacing(10)
+        c1.setContentsMargins(16, 12, 16, 12)
+        c1.setSpacing(8)
         t1 = QtWidgets.QLabel("① 选择 ARTEMIS 目录")
         t1.setObjectName("cardTitle")
         c1.addWidget(t1)
@@ -509,19 +583,29 @@ class MainWindow(QtWidgets.QWidget):
         card_keys = QtWidgets.QFrame()
         card_keys.setObjectName("card")
         ck = QtWidgets.QVBoxLayout(card_keys)
-        ck.setContentsMargins(16, 16, 16, 16)
-        ck.setSpacing(10)
-        tk = QtWidgets.QLabel("② 密钥与接口地址（保存进 <目录>\\.env，永不打印/外发）")
+        ck.setContentsMargins(16, 12, 16, 12)
+        ck.setSpacing(8)
+        tk = QtWidgets.QLabel("② 密钥与接口地址（写入 <目录>\\.env，只存本机）")
         tk.setObjectName("cardTitle")
         ck.addWidget(tk)
         for var, key_name in (("DEEPSEEK_API_KEY", "deepseek"), ("GOOGLE_API_KEY", "google")):
             row = QtWidgets.QHBoxLayout()
             lab = QtWidgets.QLabel(var)
-            lab.setMinimumWidth(150)
+            lab.setObjectName("fieldLabel")
+            lab.setMinimumWidth(172)
             row.addWidget(lab)
             edit = QtWidgets.QLineEdit()
             edit.setEchoMode(QtWidgets.QLineEdit.Password)
-            edit.setPlaceholderText("粘贴密钥后点「保存」；保存完立即清空并清理剪贴板")
+            if key_name == "deepseek":
+                edit.setPlaceholderText(
+                    "粘贴密钥后点「保存」；也可粘贴 New API 连接 JSON 自动填入地址+密钥"
+                )
+                edit.setToolTip(
+                    "支持直接粘贴 {\"_type\":\"newapi_channel_conn\",\"key\":\"sk-…\",\"url\":\"https://…\"}\n"
+                    "保存时自动拆出密钥与接口地址写入 .env（密钥永不打印）"
+                )
+            else:
+                edit.setPlaceholderText("粘贴密钥后点「保存」；保存完立即清空并清理剪贴板")
             row.addWidget(edit, 1)
             show = QtWidgets.QCheckBox("显示")
             show.toggled.connect(
@@ -542,35 +626,104 @@ class MainWindow(QtWidgets.QWidget):
         sep.setObjectName("cardSep")
         sep.setFixedHeight(1)
         ck.addWidget(sep)
-        # Custom OpenAI-compatible gateway for the DeepSeek provider. The value
-        # is written to <target>/.env as DEEPSEEK_BASE_URL; leaving it empty
-        # and saving resets to the public endpoint.
+        # API protocol row (DSH-style "api" field): the base URL convention
+        # depends on the selected protocol.
+        proto_row = QtWidgets.QHBoxLayout()
+        proto_lab = QtWidgets.QLabel("DEEPSEEK_API_PROTOCOL")
+        proto_lab.setObjectName("fieldLabel")
+        proto_lab.setMinimumWidth(172)
+        proto_row.addWidget(proto_lab)
+        self.protocol_combo = QtWidgets.QComboBox()
+        for proto_value in switch.API_PROTOCOLS:
+            self.protocol_combo.addItem(
+                switch.PROTOCOL_LABELS.get(proto_value, proto_value), proto_value
+            )
+        self.protocol_combo.setToolTip(
+            "请求协议（写入 .env 的 DEEPSEEK_API_PROTOCOL）：\n"
+            "• OpenAI Chat Completions：base URL 含版本前缀（常见 /v1），SDK 拼 /chat/completions\n"
+            "• Anthropic Messages（Claude API）：base URL 为 API 根、不带 /v1，SDK 拼 /v1/messages\n"
+            "• OpenAI Responses：base URL 含 /v1，SDK 拼 /responses\n"
+            "保存协议时会按新协议规范化 DEEPSEEK_BASE_URL（官方默认地址自动切换）"
+        )
+        self.protocol_combo.currentIndexChanged.connect(self._protocol_changed)
+        proto_row.addWidget(self.protocol_combo, 1)
+        self.protocol_save = QtWidgets.QPushButton("保存")
+        self.protocol_save.clicked.connect(self._save_protocol)
+        proto_row.addWidget(self.protocol_save)
+        ck.addLayout(proto_row)
+        # Custom API endpoint for the DeepSeek provider slot. Written to
+        # <target>/.env as DEEPSEEK_BASE_URL; its path convention depends on
+        # the selected protocol. Leaving it empty and saving resets to the
+        # protocol's default endpoint.
         base_row = QtWidgets.QHBoxLayout()
         base_lab = QtWidgets.QLabel("DEEPSEEK_BASE_URL")
-        base_lab.setMinimumWidth(150)
+        base_lab.setObjectName("fieldLabel")
+        base_lab.setMinimumWidth(172)
         base_row.addWidget(base_lab)
         self.base_edit = QtWidgets.QLineEdit()
         self.base_edit.setText(switch.DEFAULT_DEEPSEEK_BASE_URL)
         self.base_edit.setPlaceholderText(
-            "默认 https://api.deepseek.com；公司网关填 OpenAI 兼容根地址（可含 /v1）"
+            "默认 https://api.deepseek.com；中转站/自建网关按服务商文档填 OpenAI 兼容根地址"
         )
         self.base_edit.setToolTip(
-            "写入 <目录>\\.env 的 DEEPSEEK_BASE_URL；网关须兼容 OpenAI"
-            "（ARTEMIS 调用 <base>/chat/completions）；留空保存=恢复默认。"
+            "写入 <目录>\\.env 的 DEEPSEEK_BASE_URL；接口须兼容所选协议：\n"
+            "• OpenAI Chat Completions / Responses：SDK 拼 /chat/completions 或 "
+            "/responses，base URL 通常含 /v1 等版本前缀\n"
+            "• Anthropic Messages（Claude API）：SDK 拼 /v1/messages，base URL 是 API 根、"
+            "不带 /v1（DeepSeek 官方为 https://api.deepseek.com/anthropic）\n"
+            "地址按原样保存（会去掉结尾 / 以及粘贴的 /chat/completions、/responses、"
+            "/messages、/models 端点后缀；Anthropic 协议还会去掉结尾 /v1）；"
+            "留空保存=恢复所选协议的默认地址。\n"
+            "「获取模型」使用表单里的协议/地址/密钥草稿；「校验配置」使用已保存的 .env；"
+            "两者失败都会提示，不会自动改写。"
         )
         base_row.addWidget(self.base_edit, 1)
         self.base_save = QtWidgets.QPushButton("保存")
         self.base_save.clicked.connect(self._save_base_url)
         base_row.addWidget(self.base_save)
         ck.addLayout(base_row)
+        # DEEPSEEK_MODEL row (DSH-style): current model id is visible and can
+        # be typed manually; 「获取模型」 probes the gateway (current form
+        # endpoint/key draft) and opens a searchable picker. Probe failure is
+        # not fatal — a manual id can still be saved below.
+        model_row = QtWidgets.QHBoxLayout()
+        model_lab = QtWidgets.QLabel("DEEPSEEK_MODEL")
+        model_lab.setObjectName("fieldLabel")
+        model_lab.setMinimumWidth(172)
+        model_row.addWidget(model_lab)
+        self.model_edit = QtWidgets.QLineEdit()
+        self.model_edit.setText(switch.DEFAULT_DEEPSEEK_MODEL)
+        self.model_edit.setPlaceholderText(
+            f"默认 {switch.DEFAULT_DEEPSEEK_MODEL}；可手动输入，或点「获取模型」探测"
+        )
+        self.model_edit.setToolTip(
+            "写入两份 artemis.jsonc 的模型名；留空或模板默认 = "
+            f"{switch.DEFAULT_DEEPSEEK_MODEL}。\n"
+            "「获取模型」用当前表单的接口地址/密钥草稿拉取网关模型列表，\n"
+            "探测失败时也可以直接在这里手动填写模型 ID 再点「保存」。"
+        )
+        model_row.addWidget(self.model_edit, 1)
+        self.model_save = QtWidgets.QPushButton("保存")
+        self.model_save.clicked.connect(self._save_model)
+        model_row.addWidget(self.model_save)
+        self.fetch_models_btn = QtWidgets.QPushButton("获取模型")
+        self.fetch_models_btn.setObjectName("secondary")
+        self.fetch_models_btn.setToolTip(
+            "用当前表单的协议、接口地址与密钥获取模型列表（可搜索选择；推荐项默认选中）\n"
+            "OpenAI 协议请求 <地址>/models；Anthropic 协议请求 <root>/v1/models；"
+            "失败时按提示核对地址/密钥，也可在左侧手动填写模型 ID"
+        )
+        self.fetch_models_btn.clicked.connect(self._fetch_models)
+        model_row.addWidget(self.fetch_models_btn)
+        ck.addLayout(model_row)
         root.addWidget(card_keys)
 
         # --- card 3: actions ---
         card2 = QtWidgets.QFrame()
         card2.setObjectName("card")
         c2 = QtWidgets.QVBoxLayout(card2)
-        c2.setContentsMargins(16, 14, 16, 14)
-        c2.setSpacing(10)
+        c2.setContentsMargins(16, 12, 16, 12)
+        c2.setSpacing(8)
         t2 = QtWidgets.QLabel("③ 适配与切换")
         t2.setObjectName("cardTitle")
         c2.addWidget(t2)
@@ -598,7 +751,7 @@ class MainWindow(QtWidgets.QWidget):
         # 即时反馈:每次状态变化都在日志面板打印一行,点击是否生效一目了然
         self.live_check.toggled.connect(
             lambda on: self._append(
-                "含真实调用：" + ("✅ 已启用（校验时会发真实请求）" if on else "☐ 已禁用（跳过真实调用，仅本地检查）")
+                "含真实调用：" + ("已启用（校验时会发真实请求）" if on else "已禁用（跳过真实调用，仅本地检查）")
             )
         )
         self.live_check.toggled.connect(self._repaint_check)
@@ -619,8 +772,8 @@ class MainWindow(QtWidgets.QWidget):
         card3 = QtWidgets.QFrame()
         card3.setObjectName("card")
         c3 = QtWidgets.QVBoxLayout(card3)
-        c3.setContentsMargins(16, 14, 16, 14)
-        c3.setSpacing(10)
+        c3.setContentsMargins(16, 12, 16, 12)
+        c3.setSpacing(8)
         t3 = QtWidgets.QLabel("④ 输出")
         t3.setObjectName("cardTitle")
         c3.addWidget(t3)
@@ -632,21 +785,17 @@ class MainWindow(QtWidgets.QWidget):
         root.addWidget(card3, 1)
 
         hint = QtWidgets.QLabel(
-            "提示：密钥在②中填写保存——只写入本机 <目录>\\.env，永不打印、不进入日志。"
+            "提示：密钥在 ② 中保存后只写入本机 <目录>\\.env，不打印、不进日志。"
             "适配后点「校验配置」确认。"
         )
         hint.setObjectName("hint")
         root.addWidget(hint)
 
-        # --- card depth ---
-        for frame in (header_frame, card1, card_keys, card2, card3):
-            _add_shadow(frame)
-
-        # Fixed cards keep their natural heights so a short window scrolls
+        # Fixed panels keep their natural heights so a short window scrolls
         # instead of compressing input rows; the log card stays flexible.
         for frame in (header_frame, card1, card_keys, card2):
             frame.setMinimumHeight(frame.sizeHint().height())
-        card3.setMinimumHeight(120)
+        card3.setMinimumHeight(84)
 
         # --- restore last target ---
         saved = self._settings.value("target_path", "")
@@ -732,13 +881,13 @@ class MainWindow(QtWidgets.QWidget):
         mode_file = target / ".artemis-switch" / "mode.txt" if target else None
         mode = mode_file.read_text(encoding="utf-8").strip() if mode_file and mode_file.exists() else ""
         if mode == "deepseek":
-            self.badge.setText("DeepSeek")
+            self.badge.setText("● DeepSeek")
             self.badge.setProperty("state", "deepseek")
         elif mode == "native":
-            self.badge.setText("原生 Gemini")
+            self.badge.setText("● 原生 Gemini")
             self.badge.setProperty("state", "native")
         else:
-            self.badge.setText("未适配")
+            self.badge.setText("● 未适配")
             self.badge.setProperty("state", "none")
         # re-polish after property change
         self.badge.style().unpolish(self.badge)
@@ -746,7 +895,20 @@ class MainWindow(QtWidgets.QWidget):
 
         if not target:
             self.key_hint.setText("尚未检测目录")
+            self.protocol_combo.blockSignals(True)
+            self.protocol_combo.setCurrentIndex(
+                max(0, self.protocol_combo.findData(switch.DEFAULT_API_PROTOCOL))
+            )
+            self.protocol_combo.blockSignals(False)
+            self.protocol_combo.setEnabled(True)
             self.base_edit.setText(switch.DEFAULT_DEEPSEEK_BASE_URL)
+            self.model_edit.setText(switch.DEFAULT_DEEPSEEK_MODEL)
+            self._protocol_changed()
+            self.fetch_models_btn.setToolTip(
+                "用当前表单的协议、接口地址与密钥获取模型列表（可搜索选择；推荐项默认选中）\n"
+                "OpenAI 协议请求 <地址>/models；Anthropic 协议请求 <root>/v1/models；"
+                "失败时按提示核对地址/密钥，也可在左侧手动填写模型 ID"
+            )
             return
         env = target / ".env"
         ds_set = g_set = False
@@ -759,11 +921,34 @@ class MainWindow(QtWidgets.QWidget):
                     g_set = bool(line.split("=", 1)[1].strip())
                 elif line.startswith("DEEPSEEK_BASE_URL="):
                     base_url = line.split("=", 1)[1].strip()
-        self.base_edit.setText(base_url or switch.DEFAULT_DEEPSEEK_BASE_URL)
+        protocol = switch.load_protocol(target)
+        self.protocol_combo.blockSignals(True)
+        self.protocol_combo.setCurrentIndex(
+            max(0, self.protocol_combo.findData(protocol))
+        )
+        self.protocol_combo.blockSignals(False)
+        self.protocol_combo.setEnabled(True)
+        self.base_edit.setText(base_url or switch.default_base_url(protocol))
+        self._protocol_changed()
+        saved_model = switch.read_saved_model(target)
+        self.model_edit.setText(saved_model or switch.DEFAULT_DEEPSEEK_MODEL)
+        self.fetch_models_btn.setToolTip(
+            f"用当前表单的协议、接口地址与密钥获取模型列表（当前模型：{saved_model or switch.DEFAULT_DEEPSEEK_MODEL}）\n"
+            "OpenAI 协议请求 <地址>/models；Anthropic 协议请求 <root>/v1/models；"
+            "失败时按提示核对地址/密钥，也可手动填写模型 ID"
+        )
+        def _key_state(ok: bool) -> str:
+            if ok:
+                return (
+                    f'<span style="color:{PALETTE["status_ok"]}; font-weight:600;">'
+                    "● 已填写</span>"
+                )
+            return f'<span style="color:{PALETTE["muted"]};">○ 未填写</span>'
+
         self.key_hint.setText(
-            "DEEPSEEK_API_KEY：" + ("✅ 已填写" if ds_set else "⚠ 未填写")
-            + "　GOOGLE_API_KEY：" + ("✅ 已填写" if g_set else "⚠ 未填写")
-            + "（可在②中填写保存）"
+            "DEEPSEEK_API_KEY：" + _key_state(ds_set)
+            + "　　GOOGLE_API_KEY：" + _key_state(g_set)
+            + f'　<span style="color:{PALETTE["muted"]};">（可在 ② 中填写保存）</span>'
         )
 
     # --- worker orchestration --------------------------------------------- #
@@ -814,7 +999,8 @@ class MainWindow(QtWidgets.QWidget):
             self.adapt_btn, self.ds_btn, self.native_btn,
             self.verify_btn, self.status_btn, self.revert_btn,
             self.deploy_btn, self.key_save_deepseek, self.key_save_google,
-            self.base_save,
+            self.protocol_save, self.base_save, self.model_save,
+            self.fetch_models_btn,
         ):
             btn.setEnabled(not busy)
 
@@ -842,9 +1028,20 @@ class MainWindow(QtWidgets.QWidget):
         if not value:
             QtWidgets.QMessageBox.warning(self, "密钥为空", "请先粘贴密钥再保存")
             return
+        if not (key_name == "deepseek" and value.lstrip().startswith("{")):
+            problem = switch._key_chars_error(value)
+            if problem:
+                QtWidgets.QMessageBox.warning(self, "密钥无效", problem)
+                return
         # The value is copied into the worker's stdin right now; the UI field
         # forgets it immediately and it never appears in the log pane.
-        self._spawn(["set-key", key_name, "--target", target], stdin_text=value)
+        if key_name == "deepseek" and value.lstrip().startswith("{"):
+            # New API connection JSON (newapi_channel_conn): import both the
+            # key and the base URL in one step (values go via stdin).
+            self._append("检测到连接 JSON：导入接口地址与密钥…")
+            self._spawn(["import-connection", "--target", target], stdin_text=value)
+        else:
+            self._spawn(["set-key", key_name, "--target", target], stdin_text=value)
         edit.clear()
         # The Windows clipboard is readable by any app: if the user just pasted
         # the key, drop that copy once it is safely in the worker.
@@ -853,28 +1050,239 @@ class MainWindow(QtWidgets.QWidget):
             cb.clear()
             self._append("已清除剪贴板中的密钥副本。")
 
+    def _protocol_changed(self, _index: int = 0) -> None:
+        """Update protocol-dependent hints; keep official defaults in sync."""
+        protocol = self.protocol_combo.currentData() or switch.DEFAULT_API_PROTOCOL
+        if protocol == "anthropic-messages":
+            self.base_edit.setPlaceholderText(
+                "Anthropic Messages：填 API 根地址（不带 /v1，如 https://域名 或 "
+                "https://api.deepseek.com/anthropic；SDK 会拼 /v1/messages）"
+            )
+        elif protocol == "openai-responses":
+            self.base_edit.setPlaceholderText(
+                "OpenAI Responses：按服务商文档填 API 根地址（通常带 /v1，SDK 会拼 /responses）"
+            )
+        else:
+            self.base_edit.setPlaceholderText(
+                "默认 https://api.deepseek.com；中转站/自建网关按服务商文档填 OpenAI 兼容根地址"
+            )
+        current = self.base_edit.text().strip().rstrip("/")
+        default_bases = {switch.default_base_url(p) for p in switch.API_PROTOCOLS}
+        if current in default_bases:
+            self.base_edit.setText(switch.default_base_url(protocol))
+
+    def _save_protocol(self) -> None:
+        target = self._target()
+        if not target:
+            QtWidgets.QMessageBox.warning(self, "缺少目录", "请先选择 ARTEMIS 目录")
+            return
+        protocol = self.protocol_combo.currentData() or switch.DEFAULT_API_PROTOCOL
+        self._append(
+            f"保存 API 协议：{protocol}（{switch.PROTOCOL_LABELS.get(protocol, protocol)}）"
+        )
+        self._spawn(["set-protocol", "deepseek", protocol, "--target", target])
+
     def _save_base_url(self) -> None:
         target = self._target()
         if not target:
             QtWidgets.QMessageBox.warning(self, "缺少目录", "请先选择 ARTEMIS 目录")
             return
+        protocol = self.protocol_combo.currentData() or switch.DEFAULT_API_PROTOCOL
         value = self.base_edit.text().strip()
         if any(ch.isspace() for ch in value):
             QtWidgets.QMessageBox.warning(self, "地址无效", "接口地址不能包含空格或换行")
             return
-        if value and not value.lower().startswith(("http://", "https://")):
-            QtWidgets.QMessageBox.warning(self, "地址无效", "请填写 http(s):// 开头的完整地址")
+        try:
+            value, notes = switch._prepare_base_url(value, protocol)
+        except ValueError as exc:
+            QtWidgets.QMessageBox.warning(self, "地址无效", str(exc))
             return
-        value = value.rstrip("/")
-        if value.lower().endswith("/chat/completions"):
-            value = value[: -len("/chat/completions")].rstrip("/")
-        argv = ["set-base-url", "deepseek", "--target", target]
-        if value and value != switch.DEFAULT_DEEPSEEK_BASE_URL:
+        for note in notes:
+            self._append(f"提示：{note}")
+        argv = [
+            "set-base-url", "deepseek", "--target", target, "--protocol", protocol
+        ]
+        if value and value != switch.default_base_url(protocol):
             argv += ["--url", value]
         self._append(
-            "保存 DeepSeek 接口地址：" + (value or switch.DEFAULT_DEEPSEEK_BASE_URL)
+            "保存 DeepSeek 接口地址：" + (value or switch.default_base_url(protocol))
         )
         self._spawn(argv)
+
+    # --- gateway model discovery ----------------------------------------- #
+
+    def _save_model(self) -> None:
+        target = self._target()
+        if not target:
+            QtWidgets.QMessageBox.warning(self, "缺少目录", "请先选择 ARTEMIS 目录")
+            return
+        value = self.model_edit.text().strip().strip("'\"")
+        if any(ch.isspace() for ch in value):
+            QtWidgets.QMessageBox.warning(self, "模型名无效", "模型名不能包含空格或换行")
+            return
+        argv = ["set-model", "deepseek", "--target", target]
+        if value and value != switch.DEFAULT_DEEPSEEK_MODEL:
+            argv += ["--model", value]
+        self._append("保存 DeepSeek 模型：" + (value or switch.DEFAULT_DEEPSEEK_MODEL))
+        self._spawn(argv)
+
+    def _fetch_models(self) -> None:
+        target = self._target()
+        if not target:
+            QtWidgets.QMessageBox.warning(self, "缺少目录", "请先选择 ARTEMIS 目录")
+            return
+        if self._worker is not None or self._model_worker is not None:
+            return
+        protocol_now = self.protocol_combo.currentData() or switch.DEFAULT_API_PROTOCOL
+        base_now = self.base_edit.text().strip()
+        if any(ch.isspace() for ch in base_now):
+            QtWidgets.QMessageBox.warning(self, "地址无效", "接口地址不能包含空格或换行")
+            return
+        if base_now:
+            try:
+                base_now, notes = switch._prepare_base_url(base_now, protocol_now)
+            except ValueError as exc:
+                QtWidgets.QMessageBox.warning(self, "地址无效", str(exc))
+                self.base_edit.setFocus()
+                return
+            for note in notes:
+                self._append(f"提示：{note}")
+        # DSH-style discovery: probe with the CURRENT form values; an unsaved
+        # endpoint or key draft works, and nothing is written until saved.
+        key_draft = self.key_edit_deepseek.text().strip()
+        if key_draft:
+            problem = switch._key_chars_error(key_draft)
+            if problem:
+                QtWidgets.QMessageBox.warning(self, "密钥无效", problem)
+                self.key_edit_deepseek.setFocus()
+                return
+        self._append(
+            "\n从网关获取模型列表（协议："
+            + f"{protocol_now}，使用当前表单的接口地址"
+            + ("与密钥草稿" if key_draft else "与已保存的密钥")
+            + "）…"
+        )
+        self._set_busy(True)
+        self._model_fetch_target = target
+        self._model_fetch_protocol = protocol_now
+        self._model_worker = ModelFetchWorker(
+            target, base_override=base_now, key_override=key_draft,
+            protocol_override=protocol_now,
+        )
+        self._model_worker.done.connect(self._models_fetched)
+        self._model_worker.start()
+
+    def _choose_model(self, models: list[str], recommended: str | None) -> str | None:
+        """Searchable DSH-style picker; recommended model preselected."""
+        dlg = QtWidgets.QDialog(self)
+        dlg.setWindowTitle("选择 DeepSeek 模型")
+        dlg.setMinimumWidth(480)
+        lay = QtWidgets.QVBoxLayout(dlg)
+        lay.setContentsMargins(16, 14, 16, 14)
+        lay.setSpacing(10)
+        hint = QtWidgets.QLabel(
+            f"网关返回 {len(models)} 个模型；推荐项已默认选中。\n"
+            "ARTEMIS 会发送截图，请选择支持图片输入的模型；"
+            "也可以取消后在 DEEPSEEK_MODEL 输入框手动填写。"
+        )
+        hint.setWordWrap(True)
+        lay.addWidget(hint)
+        search = QtWidgets.QLineEdit()
+        search.setPlaceholderText("搜索模型 ID…")
+        lay.addWidget(search)
+        lst = QtWidgets.QListWidget()
+        lst.setMinimumHeight(220)
+        for mid in models:
+            lst.addItem(mid)
+        if models:
+            lst.setCurrentRow(
+                models.index(recommended) if recommended in models else 0
+            )
+        lay.addWidget(lst, 1)
+        btns = QtWidgets.QHBoxLayout()
+        btns.addStretch(1)
+        cancel = QtWidgets.QPushButton("取消")
+        cancel.clicked.connect(dlg.reject)
+        ok = QtWidgets.QPushButton("使用此模型")
+        ok.setObjectName("primary")
+        ok.setDefault(True)
+        ok.clicked.connect(dlg.accept)
+        btns.addWidget(cancel)
+        btns.addWidget(ok)
+        lay.addLayout(btns)
+
+        def _filter(text: str) -> None:
+            query = text.strip().lower()
+            first_visible = None
+            for i in range(lst.count()):
+                item = lst.item(i)
+                visible = not query or query in item.text().lower()
+                item.setHidden(not visible)
+                if visible and first_visible is None:
+                    first_visible = i
+            current = lst.currentItem()
+            if current is None or current.isHidden():
+                if first_visible is None:
+                    lst.clearSelection()
+                    lst.setCurrentRow(-1)
+                else:
+                    lst.setCurrentRow(first_visible)
+            ok.setEnabled(first_visible is not None)
+
+        search.textChanged.connect(_filter)
+        lst.itemDoubleClicked.connect(lambda _item: dlg.accept())
+        ok.setEnabled(bool(models))
+        if dlg.exec() != QtWidgets.QDialog.Accepted:
+            return None
+        item = lst.currentItem()
+        if item is None or item.isHidden():
+            return None
+        return item.text()
+
+    def _models_fetched(self, models: list[str], error: str) -> None:
+        self._model_worker = None
+        fetch_target = self._model_fetch_target
+        self._model_fetch_target = None
+        fetch_protocol = self._model_fetch_protocol
+        self._model_fetch_protocol = None
+        self._set_busy(False)
+        if error:
+            self._append(f"ERROR: {error}")
+            QtWidgets.QMessageBox.warning(
+                self,
+                "获取模型失败",
+                f"{error}\n\n也可以直接在 DEEPSEEK_MODEL 输入框手动填写"
+                "模型 ID 再点「保存」。",
+            )
+            self.model_edit.setFocus()
+            self.model_edit.selectAll()
+            return
+        if fetch_target is not None and self._target() != fetch_target:
+            self._append("目标目录在获取模型期间已变更，本次模型列表已丢弃，请重新获取。")
+            return
+        target = fetch_target or self._target()
+        root = Path(target) if target else None
+        protocol = (
+            fetch_protocol
+            or (switch.load_protocol(root) if root else switch.DEFAULT_API_PROTOCOL)
+        )
+        self._append(f"获取到 {len(models)} 个模型（协议：{protocol}）")
+        recommended = switch.recommend_model(models, protocol)
+        if recommended:
+            self._append(f"推荐模型（已默认选中）：{recommended}")
+        else:
+            keyword = "claude" if protocol == "anthropic-messages" else "deepseek"
+            self._append(f"列表中未找到 {keyword} 模型，请在下拉列表里手动选择")
+        chosen = self._choose_model(models, recommended)
+        if not chosen:
+            self._append("已取消模型选择。")
+            return
+        if root is None:
+            self._append("目标目录为空，已取消保存模型选择。")
+            return
+        self._spawn(
+            ["set-model", "deepseek", "--target", str(root), "--model", chosen]
+        )
 
     def _repaint_check(self, _on: bool) -> None:
         # QSS 下 indicator 有时不随状态重绘(与徽章同款 quirk):
@@ -885,6 +1293,10 @@ class MainWindow(QtWidgets.QWidget):
 
     def _append(self, text: str) -> None:
         self.log.appendPlainText(text)
+        self.log.verticalScrollBar().setValue(
+            self.log.verticalScrollBar().maximum()
+        )
+        self.log.horizontalScrollBar().setValue(0)
 
 
 def _attach_console() -> None:
@@ -933,9 +1345,13 @@ def main() -> None:
                 if sys.stderr is not None:
                     print("already-running", file=sys.stderr)
             else:
-                QtWidgets.QMessageBox.information(
-                    None, APP_NAME, "工具已在运行，已唤起现有窗口。"
+                box = QtWidgets.QMessageBox(
+                    QtWidgets.QMessageBox.Information,
+                    APP_NAME,
+                    "工具已在运行，已唤起现有窗口。",
                 )
+                box.setWindowFlag(QtCore.Qt.WindowStaysOnTopHint, True)
+                box.exec()
             return
         # No ack: the pipe holder is a zombie (or hung). Offer a way out.
         if testing:

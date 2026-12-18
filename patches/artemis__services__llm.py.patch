@@ -1,12 +1,12 @@
 diff --git a/artemis/services/llm.py b/artemis/services/llm.py
-index ec91e6f..9d9af61 100644
+index ec91e6f..57950d5 100644
 --- a/artemis/services/llm.py
 +++ b/artemis/services/llm.py
 @@ -595,6 +595,15 @@ class RobustChatModelWrapper:
  
      def with_structured_output(self, *args, **kwargs):
          if hasattr(self.base_model, "with_structured_output"):
-+            if _is_deepseek_chat_model(self.base_model):
++            if self._is_deepseek_backed():
 +                # DeepSeek rejects ChatOpenAI's default json_schema
 +                # response_format, and its thinking mode also rejects the
 +                # forced tool_choice that function_calling uses by default:
@@ -18,26 +18,33 @@ index ec91e6f..9d9af61 100644
              return RobustChatModelWrapper(
                  self.base_model.with_structured_output(*args, **kwargs),
                  self.ctx,
-@@ -631,6 +640,38 @@ class RobustChatModelWrapper:
+@@ -631,6 +640,45 @@ class RobustChatModelWrapper:
              args, kwargs = _inject_parent_trace_id(trace_id, *args, **kwargs)
          return args, kwargs, trace_id
  
++    def _is_deepseek_backed(self) -> bool:
++        """True when this wrapper's endpoint/model is DeepSeek-backed.
++
++        Endpoint-first: every wrapper variant (bind_tools,
++        with_structured_output) keeps its endpoint, while the model-based
++        check cannot see through RunnableSequence layers — and custom
++        gateways (e.g. a company New API relay) may not carry "deepseek" in
++        their hostname at all. Model names containing "deepseek" also count.
++        """
++        endpoint_deepseek = self.endpoint is not None and (
++            getattr(self.endpoint, "provider", None) == ModelProvider.DEEPSEEK
++            or "deepseek" in str(getattr(self.endpoint, "model_name", "") or "").lower()
++        )
++        return endpoint_deepseek or _is_deepseek_chat_model(self.base_model)
++
 +    def _sanitize_for_deepseek(self, args: tuple, kwargs: dict) -> tuple[tuple, dict]:
 +        """Strip dangling tool_calls from the outgoing history on DeepSeek.
 +
 +        See ``_strip_dangling_tool_calls``: DeepSeek rejects assistant
 +        tool_calls without tool responses with a deterministic 400, so such
 +        entries are removed from a copy before the request goes out.
-+
-+        Detection is endpoint-first: every wrapper variant (bind_tools,
-+        with_structured_output) keeps its endpoint, while the model-based
-+        check cannot see through RunnableSequence layers.
 +        """
-+        endpoint_deepseek = self.endpoint is not None and (
-+            getattr(self.endpoint, "provider", None) == ModelProvider.DEEPSEEK
-+            or "deepseek" in str(getattr(self.endpoint, "model_name", "") or "")
-+        )
-+        if not (endpoint_deepseek or _is_deepseek_chat_model(self.base_model)):
++        if not self._is_deepseek_backed():
 +            return args, kwargs
 +        target = None
 +        if args and isinstance(args[0], (list, tuple)):
@@ -57,7 +64,7 @@ index ec91e6f..9d9af61 100644
      def _meter_usage(self, response) -> None:
          """Record measured token usage for this call (M0 metering, best-effort)."""
          engine = self.ctx.data_engine if self.ctx else None
-@@ -640,6 +681,7 @@ class RobustChatModelWrapper:
+@@ -640,6 +688,7 @@ class RobustChatModelWrapper:
  
      async def ainvoke(self, *args, **kwargs):
          args, kwargs, _ = self._traced_call(args, kwargs)
@@ -65,7 +72,7 @@ index ec91e6f..9d9af61 100644
          response = await _run_with_recovery(
              functools.partial(self.base_model.ainvoke, *args, **kwargs),
              provider=self._provider_value(),
-@@ -659,6 +701,7 @@ class RobustChatModelWrapper:
+@@ -659,6 +708,7 @@ class RobustChatModelWrapper:
          partial or duplicated chunks can never reach message history.
          """
          args, kwargs, _ = self._traced_call(args, kwargs)
@@ -73,7 +80,7 @@ index ec91e6f..9d9af61 100644
          emit_deltas = bool(self.ctx and self.ctx.data_engine)
          response = await _run_with_recovery(
              functools.partial(self._complete_attempt, emit_deltas, *args, **kwargs),
-@@ -893,6 +936,34 @@ def get_google_llm(
+@@ -893,6 +943,34 @@ def get_google_llm(
      return ModelFactory.create_model(ep)
  
  
@@ -108,7 +115,7 @@ index ec91e6f..9d9af61 100644
  def _resolve_endpoint(
      ctx: ArtemisContext,
      name: str,
-@@ -961,6 +1032,123 @@ def _get_llm(
+@@ -961,6 +1039,131 @@ def _get_llm(
  get_llm: GetLLM = _get_llm
  
  
@@ -205,9 +212,12 @@ index ec91e6f..9d9af61 100644
 +
 +
 +def _is_deepseek_chat_model(model: BaseChatModel) -> bool:
-+    """True when ``model`` is a ChatOpenAI whose base URL targets DeepSeek.
++    """True when ``model`` is a ChatOpenAI backed by DeepSeek.
 +
-+    Unwraps RunnableBinding layers (``bind_tools`` output) via ``.bound``.
++    Matches either a base URL containing ``deepseek`` (official endpoint) or
++    a model name containing ``deepseek`` (custom gateways whose hostname does
++    not mention it, e.g. a company New API relay). Unwraps RunnableBinding
++    layers (``bind_tools`` output) via ``.bound``.
 +    """
 +    try:
 +        from langchain_openai import ChatOpenAI
@@ -224,7 +234,12 @@ index ec91e6f..9d9af61 100644
 +        base = getattr(candidate, "openai_api_base", None) or getattr(
 +            getattr(candidate, "root_client", None), "base_url", None
 +        )
-+        return isinstance(base, str) and "deepseek" in base
++        model_name = getattr(candidate, "model_name", None) or getattr(
++            candidate, "model", None
++        )
++        base_hit = isinstance(base, str) and "deepseek" in base.lower()
++        model_hit = isinstance(model_name, str) and "deepseek" in model_name.lower()
++        return base_hit or model_hit
 +    except Exception:  # pylint: disable=broad-exception-caught
 +        return False
 +
