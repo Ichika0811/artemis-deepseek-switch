@@ -10,12 +10,12 @@
 - 适配（`apply`）：一次性打代码补丁
 - 切换后端（`mode`）：在 DeepSeek 和原生 Gemini 之间切换
 - 校验（`verify`）：检查安装和配置是否可用
-- 还原（`revert`）：撤销全部改动
+- 还原（`revert`）：恢复 `.artemis-switch/backup/` 里的源码文件和配置模板（不清除 `.env` 中已写入的密钥/DeepSeek 配置，备份目录仍保留）
 - 密钥写入 `.env`：GUI ②「保存」或 CLI `set-key`，只写本机，值经 stdin 传递
 - 选择 API 协议（DSH 风格 `api` 选项）：GUI ② 的 DEEPSEEK_API_PROTOCOL 下拉或 CLI `set-protocol`，支持 `openai-completions`（默认）、`anthropic-messages`（Claude API）、`openai-responses`；不同协议按各自 SDK 约定处理 base URL、请求头与模型发现
 - 自定义 DeepSeek 接口地址：GUI ② 或 CLI `set-base-url`，适配各类中转站和自建网关；只做机械的输入清理（去首尾空白/引号、补协议头、去端点后缀；Anthropic 协议再去结尾 `/v1`），不猜路径；`fetch-models` 与 `verify` 按配置地址请求，失败时提示核对，不会改写地址
-- 自动获取模型名：GUI ②「获取模型」或 CLI `fetch-models`，按协议请求模型列表（OpenAI 协议 `<地址>/models`，Anthropic 协议 `<root>/v1/models`），过滤图片、视频、向量等非对话模型后自动推荐（OpenAI 推 DeepSeek，Anthropic 推 Claude Sonnet）；选择写入 `.artemis-switch/deepseek-model.txt`，`mode deepseek` 时更新两份配置并保持
-- 导入 New API 连接 JSON：在 GUI 密钥框粘贴 `newapi_channel_conn`，或 CLI `import-connection`，自动拆出地址和密钥（非官方默认的裸域名补 `/v1`）
+- 自动获取模型名：GUI ②「获取模型」或 CLI `fetch-models`，按协议请求模型列表（OpenAI 协议 `<地址>/models`，Anthropic 协议 `<root>/v1/models`），按 New API `supported_endpoint_types` 主类型（列表第一项）过滤图片、视频、向量等非对话模型后自动推荐（OpenAI 推 DeepSeek，Anthropic 推 Claude Sonnet）；选择写入 `.artemis-switch/deepseek-model.txt`，`mode deepseek` 时更新两份配置并保持
+- 导入 New API 连接 JSON：在 GUI 密钥框粘贴 `newapi_channel_conn`，或 CLI `import-connection`，自动拆出地址和密钥（OpenAI 协议下非官方默认的裸域名补 `/v1`；Anthropic 协议保持 API 根）
 
 几点约定：
 
@@ -25,19 +25,85 @@
 - 部署和适配是两个独立动作，部署完成后不会自动打补丁或切到 DeepSeek。
 - 本工具不替代 ARTEMIS，只负责它的部署、适配和开关。
 
-## 前置条件
+## 首次运行：需要哪些基础环境
 
-- 工具侧：Windows（或其他有 Python 的环境）。命令行方式需要 Python 3.10+（`switch.py` 只用标准库，无第三方依赖），以及 PATH 里可用的 `git`。
-- 部署功能：需要 PATH 里有 `uv`（<https://docs.astral.sh/uv/>），以及能访问 GitHub（本机需开 VPN；git 会自动使用系统/git 的代理配置，连不上时会明确报「无法连接」）。只用适配已有 clone、不用部署功能时不需要 `uv`。
-- 目标侧：一份上游 ARTEMIS 的 git clone（可以用 `deploy` 新建，也可以用已有的），依赖已安装（`uv sync`）。目标必须是 git 仓库，因为 `apply`/`revert` 依赖它做备份和还原。
-- GUI 侧：运行 `python switch_gui.py` 需要任一 Qt 绑定（`pip install PySide6`）。也可以用 `python build_exe.py` 自行打包 `dist\Artemis-Switch.exe`（需要 PyInstaller + PySide6，仓库不附带二进制）。
+先看你要用哪种方式运行（Windows 10/11 64 位）：
 
-## 获取
+| 使用方式 | 必须自己安装 | 不需要安装 |
+|---|---|---|
+| 双击 `Artemis-Switch.exe`（推荐普通用户） | **Git**（「部署 ARTEMIS…」「一键适配 / apply」「还原 / revert」都需要）；**uv**（仅「部署 ARTEMIS…」需要，部署时用 `uv sync` 安装 ARTEMIS 依赖） | **Python、PySide6、PyInstaller**（exe 自带运行时和界面库；`verify` 使用目标目录已有的 `.venv`） |
+| 命令行：`python switch.py ...` | **Python 3.10+**；**Git**（`deploy`/`apply`/`revert` 需要）；**uv**（仅 `deploy` 时需要） | PySide6、PyInstaller（`switch.py` 只用标准库） |
+| 源码运行图形界面：`python switch_gui.py` | **Python 3.10+**；**PySide6**（`pip install -r requirements.txt`）；**Git**（部署/适配/还原需要）；**uv**（仅 `deploy` 时需要） | PyInstaller（除非自行打包 exe） |
+| 自行打包 exe：`python build_exe.py` | Python 3.10+；`PySide6` + `PyInstaller`（都在 `requirements.txt` 里）；使用部署时需要 Git + uv，使用适配/还原时需要 Git | - |
+
+### 使用「部署 ARTEMIS」功能前必须装好 Git 和 uv（exe 用户同样如此）
+
+「部署 ARTEMIS…」是 exe 里的基础功能之一，但它不是纯 exe 内部完成的：后台会调用本机的 `git` 克隆上游仓库，再调用 `uv` 执行 `uv sync` 安装 ARTEMIS 的 Python 依赖。因此**无论用 exe 还是源码，第一次使用部署功能前都要自己装好 Git 和 uv，并确保它们在 PATH 中**：
+
+- **Git**：`deploy` 用 `git clone` 拉取 ARTEMIS；`apply`（一键适配）用 `git apply` 打补丁；`revert`（还原）恢复备份，当前实现也要求 PATH 里有 Git。部署出来的目录本身就是一个 git 仓库。
+- **uv**：只有 `deploy` 需要；它把 **ARTEMIS 的依赖**装进 `<ARTEMIS 目录>\.venv`，不需要你手动 `pip install` ARTEMIS 那一堆包。
+- 安装完成后要**重新打开终端**（以及**重启 `Artemis-Switch.exe`**），让新的 PATH 生效；验证方法：在终端执行 `git --version`、`uv --version` 都能输出版本号。
+- 部署还需要网络能访问 GitHub（公司/受限网络按需开 VPN 或配代理）。
+- 如果已有 ARTEMIS 目录、**且它的 `.venv` 依赖已装好**、不点「部署 ARTEMIS…」，则不需要 `uv`；否则先在该目录执行 `uv sync`（需要 uv 或自行准备可用的 Python 环境）。`git` 只在「一键适配 / 还原」时需要，只切换模式、填 key、获取模型、校验不需要。
+
+快速对照：只用 exe + 已有 ARTEMIS（`.venv` 已就绪）→ 什么都不用装；用 exe 部署 → 装 Git + uv 后重启 exe；用 exe 一键适配/还原 → 装 Git；源码跑 GUI → 装 Python + PySide6 + Git（部署再加 uv）；自行打包 exe → Python + PySide6 + PyInstaller（部署/适配再加 Git/uv）。
+
+要点说明：
+
+- **Python 要自己装吗？** 从源码运行、跑测试或自行打包时需要，装 **Python 3.10 及以上**（推荐 3.12/3.13）。直接用 Release 里打包好的 `Artemis-Switch.exe` 时**不需要**系统 Python 来运行工具本身；但目标 ARTEMIS 目录的 `.venv` 仍需已由 `uv sync` 装好（exe 不自带 ARTEMIS 的依赖）：`verify` 会优先用 `<目标目录>\.venv` 的 Python，找不到时才回退到 PATH 里的 `python`。`switch.py` 命令行工具只用标准库，不需要 `pip install` 任何包。
+- **uv 要自己装吗？** 只有点「部署 ARTEMIS…」（CLI `deploy`）时需要，**exe 用户也一样**。它负责在克隆上游 ARTEMIS 后执行 `uv sync`；已有 ARTEMIS 目录且 `.venv` 依赖已装好时，适配、切换、校验都不需要 `uv`；若 `.venv` 还没装好，需先 `uv sync`（因此仍需要 uv 或自行准备 Python 环境）。
+- **PySide6 要自己装吗？** 从源码运行 GUI（`python switch_gui.py`）、GUI/截图测试与开发脚本、以及**自行打包 exe** 时需要，已写在 `requirements.txt`；用现成 exe 不需要。`PyQt6` / `PyQt5` 只能替代源码运行 GUI（代码会自动探测）；测试和打包固定使用 `PySide6`。
+- **Git 要自己装吗？** 需要，**exe 用户使用部署/适配/还原功能时也一样**：`deploy` 用 `git clone`；`apply` 用 `git apply` 打补丁；`revert` 恢复备份（当前实现也要求 PATH 里有 Git）。目标 ARTEMIS 目录本身不要求是 git 仓库（`deploy` 克隆出来的会是一个 git 仓库）；只有维护者命令 `gen-patches` 要求目标是 git 仓库。只切模式（`mode`）、填 key、获取模型、校验不需要 `git`。
+- **目标 ARTEMIS 的 Python 环境**：由上游的 `pyproject.toml` + `uv sync` 管理，装在该目录的 `.venv` 里；`switch.py verify` 会自动找 `<目标目录>\.venv` 的 Python 执行校验（找不到时回退 PATH 的 `python`）。
+- **网络**：`deploy` 需要能访问 GitHub（公司/受限网络需开 VPN 或配好代理）；随后的 `uv sync` 需要访问 PyPI（或你配置的镜像/代理），没有系统 Python 时 uv 还可能下载托管 Python，同样需要网络。`fetch-models`（GUI「获取模型」）和 `verify` 需要能访问你填写的 API 地址（DeepSeek 官方 `https://api.deepseek.com`，或公司内网网关）。
+- **目标侧前提**：一份上游 [ARTEMIS](https://github.com/google/artemis.git) 的源码目录（可以用 `deploy` 新建，也可以用已有 clone/解压的源码树），依赖已通过 `uv sync` 装好。目标不需要是 git 仓库；`apply`/`revert` 靠 `.artemis-switch/backup/` 的文件备份恢复。
+
+### 安装步骤（Windows，按需执行）
+
+1. **安装 Python 3.10+**（源码运行 CLI/GUI 或自行打包时需要；只用 exe 可跳过）
+   - 官网下载 <https://www.python.org/downloads/windows/>，安装时勾选 **Add python.exe to PATH**；或使用 winget：
+     ```powershell
+     winget install -e --id Python.Python.3.12
+     ```
+   - 重新打开终端验证：`python --version`（若系统没有 `python` 命令，可试 `py -3 --version`）。
+2. **安装本工具的 Python 包**（只有源码运行 GUI / 跑测试 / 打包 exe 时需要；只用 exe 或 CLI 可跳过）
+   ```powershell
+   python -m pip install -U pip
+   python -m pip install -r requirements.txt
+   ```
+   只安装 `PySide6`（GUI）与 `PyInstaller`（打包 exe）；`switch.py` 命令行不依赖它们。
+3. **安装 Git**（部署、适配、还原时需要；exe 用户使用这些功能也需要）
+   - 官网下载 <https://git-scm.com/download/win>，或：
+     ```powershell
+     winget install -e --id Git.Git
+     ```
+   - 重新打开终端验证：`git --version`。
+4. **安装 uv**（只有部署新 ARTEMIS 时需要；exe 的「部署 ARTEMIS…」同样依赖它）
+   - 参考 <https://docs.astral.sh/uv/getting-started/installation/>，或：
+     ```powershell
+     winget install -e --id astral-sh.uv
+     ```
+     或官方 PowerShell 脚本：
+     ```powershell
+     powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+     ```
+   - 重新打开终端验证：`uv --version`。
+
+## 获取与启动
+
+**方式一：用打包好的 exe（不需要 Python）**
+
+从 GitHub Releases 下载 `Artemis-Switch.exe`，双击运行即可（本地打包则运行 `python build_exe.py` 生成的 `dist\Artemis-Switch.exe`）。exe 已包含 Python 运行时与 PySide6，不需要安装本文上面的第 1、2 步；使用「部署 ARTEMIS…」时仍需按上一节装好 **Git 和 uv**，使用「一键适配 / 还原」时仍需 Git。
+
+**方式二：从源码运行**
 
 ```powershell
 git clone https://github.com/Ichika0811/artemis-deepseek-switch.git
 cd artemis-deepseek-switch
-python switch_gui.py        # 或 python build_exe.py 生成 exe
+python -m pip install -r requirements.txt   # 仅源码运行 GUI / 测试 / 打包需要；CLI 可跳过
+python switch_gui.py                        # 图形界面
+python switch.py --help                     # 命令行（只用标准库）
+python build_exe.py                         # 可选：自行打包 dist\Artemis-Switch.exe
 ```
 
 ---
@@ -49,17 +115,17 @@ python switch_gui.py        # 或 python build_exe.py 生成 exe
 
 
 1. 双击 `dist\Artemis-Switch.exe`（或运行 `python switch_gui.py`）。
-2. 还没有 ARTEMIS 的话，点「部署 ARTEMIS…」，选一个空文件夹（可以在选择窗口里新建）。工具会从 GitHub 克隆最新版并用 `uv sync` 装依赖，需要 VPN 或网络，可能要几分钟；部署完成后目录会自动填入。已有 clone 则点「浏览…」选到它的根目录，路径会被记住，下次自动带出。
+2. 还没有 ARTEMIS 的话，点「部署 ARTEMIS…」，选一个空文件夹（可以在选择窗口里新建）。工具会从 GitHub 克隆最新版并用 `uv sync` 装依赖，需要本机已安装 Git 和 uv（见「首次运行：需要哪些基础环境」），并且能访问 GitHub（VPN 或网络），可能要几分钟；部署完成后目录会自动填入。已有 clone 则点「浏览…」选到它的根目录，路径会被记住，下次自动带出。
 3. 点「一键适配（补丁 + 切 DeepSeek）」，等效于 CLI 的 `apply` 加 `mode deepseek`。
 4. 在 ② 密钥与接口地址 卡片粘贴 DeepSeek key（输入框全程掩码，可以勾「显示」核对），点「保存」。密钥只写入本机 `<目标目录>\.env`，保存后输入框立即清空，剪贴板里的密钥副本也会自动清除。
-   - 用的是 New API 中转站的话，可以把连接 JSON（`{"_type":"newapi_channel_conn","key":"sk-…","url":"https://…"}`）直接粘贴到密钥框保存，工具会自动拆出地址和密钥；裸域名补 `/v1`（官方默认地址除外，已有路径不补），详细规则见下文 `import-connection`。
-   - DEEPSEEK_API_PROTOCOL 下拉选择协议（`OpenAI Chat Completions` / `Anthropic Messages (Claude API)` / `OpenAI Responses`），点本行「保存」调用 `set-protocol`：会按新协议规范化现有 base URL（官方默认地址自动在 `https://api.deepseek.com` 与 `https://api.deepseek.com/anthropic` 间切换；自定义 `/v1` 地址切到 Anthropic 协议时会去掉结尾 `/v1`）。协议决定 base URL 约定与请求策略：
+   - 用的是 New API 中转站的话，可以把连接 JSON（`{"_type":"newapi_channel_conn","key":"sk-…","url":"https://…"}`）直接粘贴到密钥框保存，工具会自动拆出地址和密钥；`url` 按 `.env` 中当前保存的协议清理（OpenAI 协议下非官方默认的裸域名补 `/v1`，已有路径不补；Anthropic 协议下保持 API 根、`/v1` 会被去掉），所以改过协议下拉后要先点协议行的「保存」再粘贴导入；详细规则见下文 `import-connection`。
+   - DEEPSEEK_API_PROTOCOL 下拉选择协议（`OpenAI Chat Completions` / `Anthropic Messages (Claude API)` / `OpenAI Responses`），点本行「保存」调用 `set-protocol`：会按新协议规范化现有 base URL（当 base 还是默认地址 `https://api.deepseek.com` 时自动切换为 `https://api.deepseek.com/anthropic`，反之亦然；自定义 `/v1` 地址切到 Anthropic 协议时会去掉结尾 `/v1`）。协议决定 base URL 约定与请求策略：
      - OpenAI Chat Completions：base 含版本前缀（常见 `/v1`），SDK 拼 `/chat/completions`
      - Anthropic Messages：base 是 API 根、**不带 `/v1`**，SDK 拼 `/v1/messages`（DSH / Claude Code 的写法）；模型列表请求 `<root>/v1/models` 并带 `x-api-key` / `anthropic-version`
      - OpenAI Responses：base 含 `/v1`，SDK 拼 `/responses`
    - DEEPSEEK_BASE_URL 按所选协议和服务商文档填写后保存。工具不猜路径，只做输入清理：去首尾空白和引号，缺协议头时自动补（本机地址补 `http://`，其余 `https://`），去结尾 `/` 和误粘贴的端点后缀（`/chat/completions`、`/responses`、`/messages`、`/models`）；`anthropic-messages` 协议还会去掉结尾 `/v1`；OpenAI 协议下 Anthropic Messages 根地址（`…/anthropic` 或 `api.anthropic.com`）会被拒绝并提示，`anthropic-messages` 协议下则允许。中间含空白的地址报错；OpenAI 协议下的非官方裸域名照填保存并打印 NOTE。地址填错时「获取模型」或「校验配置」会报错提示。留空保存恢复所选协议的默认地址，同时清除自定义模型名。
    - DEEPSEEK_MODEL 行显示当前模型名，可以手动填好点「保存」，也可以点「获取模型」：工具用表单里当前的协议、接口地址（按协议清理规则处理）和密钥（未保存的草稿也可用，地址留空时用已保存地址）获取模型列表，弹出可搜索的模型选择器并默认选中推荐项（OpenAI 协议优先 `deepseek-flash` 等 DeepSeek 模型；Anthropic 协议优先 Claude Sonnet），确认后调用 `set-model` 保存（deepseek 模式下同时写入两份配置）。探测本身不会把协议、地址或密钥写回 `.env`，要另点对应行的「保存」。失败不影响手动填写模型名；请求需要本机能访问该接口地址，超时 15 秒。
-5. 点「校验配置」（勾选「含真实调用」会做约 12 秒的联网校验），全部 PASS 就可以开始用 ARTEMIS 了。
+5. 点「校验配置」（「含真实调用」默认已勾选，会做约 12 秒的联网校验；不勾则跳过第 5 项），全部 PASS 就可以开始用 ARTEMIS 了。修改了协议下拉、地址或密钥输入框后，要先点对应行的「保存」，再点「获取模型」或「校验配置」——探测不会写回 `.env`，校验读的是已保存配置。
 
 界面顶部有模式徽章（DeepSeek / 原生 Gemini / 未适配，自动检测），目录卡片会实时显示两个 key 是否已填。按钮操作都在进程内调用 `switch.py` 的逻辑并实时滚动输出（「获取模型」在后台线程直接调用同一套请求与解析函数），所以 GUI 和 CLI 规则一致；密钥值不会显示，日志里只记录长度。
 
@@ -83,7 +149,7 @@ python switch_gui.py        # 或 python build_exe.py 生成 exe
 
 ```powershell
 # 1. 获取代码(二选一):
-#    a) 让工具部署最新版到空目录(自动 uv sync;需 uv + VPN/网络):
+#    a) 让工具部署最新版到空目录(自动 uv sync;需 Git + uv + VPN/网络):
 python ..\artemis-deepseek-switch\switch.py deploy --target D:\artemis
 cd D:\artemis
 #    b) 自己 clone(或使用已有 clone),并装好依赖:
@@ -106,7 +172,8 @@ python ..\artemis-deepseek-switch\switch.py mode --target . deepseek
 #       python ..\artemis-deepseek-switch\switch.py set-protocol deepseek anthropic-messages --target .
 #       或 set-base-url 同时带 --protocol(按该协议清理地址:Anthropic 协议 base 是 API 根、不带 /v1):
 #       python ..\artemis-deepseek-switch\switch.py set-base-url deepseek --protocol anthropic-messages --url https://api.deepseek.com/anthropic --target .
-#       或直接粘贴 New API 连接 JSON(值走 stdin,不回显;自动写地址+密钥,裸域名补 /v1,已有路径不补):
+#       或直接粘贴 New API 连接 JSON(值走 stdin,不回显;自动写地址+密钥;
+#       url 按 .env 当前已保存的协议清理——OpenAI 协议下非官方默认裸域名补 /v1,已有路径不补;Anthropic 协议保持 API 根):
 #       python ..\artemis-deepseek-switch\switch.py import-connection --target .
 #    d) 自动获取网关模型名(只请求已配置的 <DEEPSEEK_BASE_URL>/models,需要能访问该地址;
 #       省略 --model 自动推荐,也可 --model <id> 指定;名字会记住,mode 切回 deepseek 时套用):
@@ -128,7 +195,7 @@ python ..\artemis-deepseek-switch\switch.py status --target .         # 查看�
 
 | 命令 | 作用 | 何时用 | 备注 |
 |---|---|---|---|
-| `deploy --target <空目录>` | 克隆最新上游 + `uv sync` 装依赖 | 第一次部署 | 只接受空目录/新路径；`--repo` 换上游、`--ref` 选分支/标签、`--no-sync` 只克隆；不自动适配 |
+| `deploy --target <空目录>` | 克隆最新上游 + `uv sync` 装依赖 | 第一次部署 | 默认 `--repo https://github.com/google/artemis.git`、`--ref main`（浅克隆 `--depth 1`）；只接受空目录/新路径；`--repo` 换上游、`--ref` 选分支/标签名（不接受 commit hash）、`--no-sync` 只克隆；超时：探测 30s / 克隆 600s / `uv sync` 900s；不自动适配 |
 | `apply --target <dir>` | 打 13 个代码补丁（可重复运行；补丁更新时自动刷新已打补丁的文件，旧文件保留在 `.artemis-switch/refresh-backup/`） | 每个 clone 首次适配；升级工具后重跑 | 全部是 provider 无关增强，原生模式同样安全 |
 | `mode --target <dir> deepseek\|native` | 重写两份 `artemis.jsonc`；deepseek 模式下补 `.env` 占位（及存在的 `.env.example`），并套用已保存的模型名 | 日常开关 | 瞬时、可逆、不碰源码；native 模式不动 `.env` |
 | `set-key --target <dir> deepseek\|google` | 把 key 写入 `<dir>/.env`（替换或追加对应行） | 不想手编 .env 时 | 值从 stdin 读；控制台交互输入无回显，不进日志、不进命令行参数 |
@@ -139,7 +206,7 @@ python ..\artemis-deepseek-switch\switch.py status --target .         # 查看�
 | `set-model deepseek --model <id> --target <dir>` | 离线设置模型名（写入 `.artemis-switch/deepseek-model.txt`；deepseek 模式下同时更新两份配置） | 已知模型名/不用联网时 | 省略或空 `--model` 恢复模板默认 `deepseek-flash` 并清掉已保存模型；native 模式下只记录，切回 deepseek 时套用 |
 | `status --target <dir>` | 显示当前模式、补丁状态、key 是否已填 | 随时 | 显示 EMPTY 说明 key 未填 |
 | `verify --target <dir>` | 跑 5 项真实校验（见下；`--no-live` 跳过第 5 项） | 装完/换 key 后 | 默认优先 `<dir>/.venv` 的 python |
-| `revert --target <dir>` | 还原源码 + 配置到打补丁前 | 放弃适配时 | 依赖 apply 时的备份 |
+| `revert --target <dir>` | 还原源码补丁与配置模板到打补丁前 | 放弃适配时 | 依赖 apply 时的备份；不会清除 `.env` 里已写入的密钥/DeepSeek 配置，备份目录仍保留 |
 | `gen-patches --repo <dir>` | 从已适配仓库重新生成 patches/ 与 templates/ | 维护者 | 见下文「维护」 |
 | `version` | 显示工具版本号（如 `artemis-switch 1.1.0`） | 报障/确认版本时 | 与 exe 属性里的文件版本一致（同一来源） |
 
@@ -155,7 +222,7 @@ python ..\artemis-deepseek-switch\switch.py status --target .         # 查看�
 
 常用附加参数：`verify --python <路径>` 指定目标解释器（默认优先 `<target>/.venv`）；`verify --no-live` 跳过真实调用（离线环境）。
 
-`verify` 不探测 `/models`，也不自动校准或改写 `.env`；自定义地址在第 5 项失败时按协议给出提示（超时提示检查网络）：`anthropic-messages` 说明 base URL 是 API 根、不带 `/v1`（SDK 自己拼 `/v1/messages`，DeepSeek 官方为 `https://api.deepseek.com/anthropic`）；OpenAI 协议则说明 base 要含服务商文档里的 API 根路径（常见 `/v1`），并提醒不能照搬 Claude Code / DSH `anthropic-messages` 的不带 `/v1` 地址，以及部分中转站对错误路径会返回 HTTP 200 + HTML。`switch.py verify` 整体最长等待 180 秒，超时会终止并提示重试或改用 `--no-live`。
+`verify` 不探测 `/models`，也不自动校准或改写 `.env`；自定义地址在第 5 项失败时按协议给出提示（超时提示检查网络）：`anthropic-messages` 说明 base URL 是 API 根、不带 `/v1`（SDK 自己拼 `/v1/messages`，DeepSeek 官方为 `https://api.deepseek.com/anthropic`）；OpenAI 协议下如果 base 不以 `/v1` 结尾，会提醒 base 要含服务商文档里的 API 根路径（常见 `/v1`）、不能照搬 Claude Code / DSH `anthropic-messages` 的不带 `/v1` 地址，以及部分中转站对错误路径会返回 HTTP 200 + HTML；已以 `/v1` 结尾的地址失败时只给常规错误提示。`switch.py verify` 整体最长等待 180 秒，超时会终止并提示重试或改用 `--no-live`；未设置 mode（未执行 apply/mode）时以退出码 2 结束。
 
 ---
 
@@ -178,6 +245,7 @@ artemis-deepseek-switch/
 ├── switch.py          # 主 CLI(纯标准库,无第三方依赖)
 ├── switch_gui.py      # 桌面 UI(Qt:PySide6 → PyQt6 → PyQt5 自动选)
 ├── verify.py          # 真实端到端校验(在目标环境内运行)
+├── requirements.txt   # 源码运行 GUI / 测试 / 打包 exe 所需的 Python 包(PySide6、PyInstaller)
 ├── build_exe.py       # PyInstaller 打包脚本(动态生成 exe 版本资源)
 ├── app.ico            # 应用图标
 ├── patches/           # 对上游基线的 13 个 unified diff(git apply 格式)
@@ -192,6 +260,11 @@ artemis-deepseek-switch/
 ## 常见问题
 
 - **部署时报「无法连接 GitHub」**：工具会先探测上游连通性再克隆。报这个错说明 VPN 或网络不通，或者代理没生效；git 会自动使用系统/git 的代理配置，开好 VPN 后重试即可。也可以用 `--repo <其他 git 地址>` 指向镜像或内网仓库。
+
+- **用 DeepSeek 官方 API 点「获取模型」失败**：
+  - 先确认 **DEEPSEEK_BASE_URL 填的是 API 地址** `https://api.deepseek.com`（或 `https://api.deepseek.com/v1`），不是官网首页 `https://www.deepseek.com` 或控制台 `https://platform.deepseek.com`——后两者返回的是网页 HTML，会报「返回的不是 JSON / HTML 页面」。
+  - 确认 **DEEPSEEK_API_PROTOCOL 选的是 `OpenAI Chat Completions`（默认）**。如果选成了 `Anthropic Messages`（且 base 仍是默认的 `https://api.deepseek.com` 时会自动变为 `https://api.deepseek.com/anthropic`），DeepSeek 官方 Anthropic 接口不提供 `/v1/models` 模型列表（实测返回 404），这种协议下无法自动获取模型，不是配置错误；请切回 `OpenAI Chat Completions` 并点协议行「保存」后重试，或直接手动填写模型名 `deepseek-flash`。若返回的是 `401/403`，则仍先检查 API key，而不是协议限制。
+  - 官方 OpenAI 协议下的模型列表返回 `deepseek-flash` 与 `deepseek-v4-pro`，推荐项为 `deepseek-flash`。若仍失败，根据提示核对：`HTTP 401/403` 检查 API key 是否复制完整或已失效；超时 / 无法连接检查本机能否访问 `api.deepseek.com`（VPN、代理、DNS）。CLI 对应操作：`set-protocol deepseek openai-completions` → `set-base-url deepseek --url https://api.deepseek.com` → `fetch-models deepseek`（GUI 里每次改动协议/地址/密钥后都要先点对应行的「保存」，再点「获取模型」或「校验配置」）。
 
 - **部署时报「目录非空」或「已经是一份 ARTEMIS 部署」**：部署只接受空目录或新路径，这样不会覆盖已有代码。已有 ARTEMIS 的话直接点「一键适配」；想重新部署就换一个空文件夹。
 
@@ -210,8 +283,8 @@ artemis-deepseek-switch/
 
     现在 ARTEMIS 也按 `DEEPSEEK_API_PROTOCOL` 选择适配器：OpenAI 协议用 LangChain `ChatOpenAI`（completions 或 `use_responses_api=True`），`anthropic-messages` 用 `ChatAnthropic`（base URL 为 API 根、不带 `/v1`，SDK 拼 `/v1/messages`）。同一个中转站：DSH 的 Anthropic 协议配置填裸域名，切到 ARTEMIS 的 `anthropic-messages` 协议也填裸域名；若用默认 OpenAI 协议则要带 `/v1`。这里的 `v1` 是 URL 路径版本，与模型版本（如 `deepseek-v4-pro`、`claude-sonnet-4-5`）无关。
   - 漏掉 `/v1` 的表现（OpenAI 协议下）：New API 这类站点会对 `/chat/completions` 静默返回 `HTTP 200 + 网站首页 HTML`，客户端解析失败后报 `'str' object has no attribute 'model_dump'` 或 `No generation chunks were returned` 这类错误。照抄服务商文档里对应协议的 base URL 即可。
-  - 模型名通常和官方模板里的 `deepseek-flash` 不同。点 GUI ② 的「获取模型」，或运行 `fetch-models deepseek --target <dir>`（带 `--model <id>` 可手动指定）。OpenAI 协议请求 `<base>/models`（Bearer key）；`anthropic-messages` 请求 `<root>/v1/models?limit=1000`（`x-api-key` + `anthropic-version`，超时 15 秒）。解析 `data[]`、`models[]`、`models` 映射（键作模型 ID）、`result[]` 和纯数组，过滤 New API `supported_endpoint_types` 标为图片、视频、向量、重排的模型。省略 `--model` 时 OpenAI 协议按 DeepSeek 规则推荐（优先 `deepseek-flash`），Anthropic 协议推荐 Claude（优先 Sonnet，其次 Opus / Haiku）。选中结果写入 `.artemis-switch/deepseek-model.txt`，deepseek 模式下更新两份 `artemis.jsonc`，之后每次 `mode deepseek` 自动套用。
-  - 模型列表只返回模型 ID，不说明是否支持图片。ARTEMIS 任务会发送截图，请选支持视觉的模型（如 `DeepSeek-V4.1-Flash` 或对应 Claude 模型）。`verify` 会按当前协议和地址做真实调用。`DEEPSEEK_BASE_URL` 留空保存（或保存协议默认地址）会恢复所选协议的默认地址（OpenAI 协议 `https://api.deepseek.com`，Anthropic 协议 `https://api.deepseek.com/anthropic`），同时清除自定义模型名。
+  - 模型名通常和官方模板里的 `deepseek-flash` 不同。点 GUI ② 的「获取模型」，或运行 `fetch-models deepseek --target <dir>`（带 `--model <id>` 可手动指定）。OpenAI 协议请求 `<base>/models`（Bearer key）；`anthropic-messages` 请求 `<root>/v1/models?limit=1000`（`x-api-key` + `anthropic-version`，超时 15 秒）。解析 `data[]`、`models[]`、`models` 映射（键作模型 ID）、`result[]` 和纯数组，按 New API `supported_endpoint_types` 的主类型（列表第一项）过滤标为图片、视频、向量、重排的模型。省略 `--model` 时 OpenAI 协议按 DeepSeek 规则推荐（优先 `deepseek-flash`），Anthropic 协议推荐 Claude（优先 Sonnet，其次 Opus / Haiku）。选中结果写入 `.artemis-switch/deepseek-model.txt`，deepseek 模式下更新两份 `artemis.jsonc`，之后每次 `mode deepseek` 自动套用。
+  - 模型列表只返回模型 ID，不说明是否支持图片。ARTEMIS 任务会发送截图，请选支持视觉的模型（如 `DeepSeek-V4.1-Flash` 或对应 Claude 模型）。`verify` 会按当前协议和地址做真实调用。在 **DEEPSEEK_BASE_URL 行**留空保存（或保存为该协议的默认地址）会恢复所选协议的默认地址（OpenAI 协议 `https://api.deepseek.com`，Anthropic 协议 `https://api.deepseek.com/anthropic`），同时清除自定义模型名；仅切换协议（`set-protocol`）不会清除已保存的模型名。
 
 - **ARTEMIS 支持哪些 base URL**：现在按 `DEEPSEEK_API_PROTOCOL` 分三种协议：
   - `openai-completions`（默认）：任何 OpenAI Chat Completions 兼容根地址（DeepSeek 官方 `https://api.deepseek.com` 或 `…/v1`、New API 类 `https://域名/v1`、OpenRouter `/api/v1`、SiliconFlow `/v1`、DashScope `/compatible-mode/v1`、火山方舟 `/api/v3`、自建 vLLM / LiteLLM `http://localhost:8000/v1` 等），base 要含版本/自定义前缀。
@@ -221,9 +294,9 @@ artemis-deepseek-switch/
 
 - **注意区分**：本工具管理的是 ARTEMIS 的 `DEEPSEEK_BASE_URL` 和 `DEEPSEEK_API_PROTOCOL`，不管理 Claude Code 的 `ANTHROPIC_BASE_URL`。协议选 `anthropic-messages` 时地址写法和 Claude Code / DSH 一样（不带 `/v1`）；默认的 OpenAI 协议仍要带 `/v1`，不能直接照搬。
 
-- **部署成功，但「一键适配」报补丁打不上，或 apply 报 "target file missing" / "patches did not apply"**：13 个补丁是基于上游 `351ca84` 生成的，而 `deploy` 默认拉最新版；上游如果有新提交，补丁可能就不兼容了。这时可以改用和补丁同版本的上游代码（checkout `351ca84`），或者在已适配的仓库里运行 `switch.py gen-patches --repo <适配仓库>` 重新生成补丁。
+- **部署成功，但「一键适配」报补丁打不上，或 apply 报 "target file missing" / "patches did not apply"**：13 个补丁是基于上游 `351ca84` 生成的，而 `deploy` 默认拉 `main` 浅克隆；上游如果有新提交，补丁可能就不兼容了。这时可以手动完整克隆上游后切到该版本并装依赖（`git clone https://github.com/google/artemis.git && cd artemis && git checkout 351ca84 && uv sync`），或在已适配的仓库里运行 `switch.py gen-patches --repo <适配仓库>` 重新生成补丁。注意 `deploy --ref` 只接受分支/标签名，不能直接传 commit hash（`351ca84` 这类）；GUI 的部署按钮也没有 `--repo` / `--ref` / `--no-sync` 选项，换源或指定分支需用 CLI。
 
-- **apply 报与 git 相关的错误**：`apply` 和 `revert` 要求目标是 git 仓库，并且 `git` 在 PATH 里。
+- **apply 报与 git 相关的错误**：`apply` 和 `revert` 要求 PATH 里有 `git`（目标 ARTEMIS 目录本身不要求是 git 仓库）；只有维护者命令 `gen-patches` 要求目标是 git 仓库。
 
 - **verify 第 3 项失败，或 status 显示 EMPTY**：`.env` 里的 `DEEPSEEK_API_KEY` 为空。在 GUI ② 里填，或者运行 `set-key deepseek --target .`。
 
@@ -243,10 +316,10 @@ artemis-deepseek-switch/
 
 ## 开发与测试
 
-测试都在离屏或命令行环境运行，不需要真实设备；GUI 测试需要 PySide6：
+测试都在离屏或命令行环境运行，不需要真实设备；GUI 测试需要 PySide6（先执行 `python -m pip install -r requirements.txt`）：
 
 ```powershell
-python tests/test_deploy.py        # 部署命令(本地 git fixture;含一次真实 uv sync)
+python tests/test_deploy.py        # 部署命令(本地 git fixture;已装 uv 时含一次真实 uv sync)
 python tests/test_base_url.py      # 自定义 base URL 的清理/写入/校验/复位
 python tests/test_models.py        # 模型获取/推荐/过滤/写配置与 New API 导入(本地 mock 网关)
 python tests/test_apply_refresh.py # 补丁更新后 apply 安全刷新已适配文件
@@ -254,7 +327,7 @@ python tests/test_layout.py        # 布局 / 深色主题像素 / 模型获取�
 python tests/test_gui.py           # 单实例 / 僵尸检测 / 强制结束 / 几何记忆 / 双进程互斥
 python tests/verify_shot.py <png>  # 校验冻结包截图里的主题颜色
 python dev/snap_ui.py out.png      # 离屏渲染一张界面截图
-python dev/make_icon.py            # 重新生成 app.ico
+python dev/make_icon.py            # 重新生成 app.ico（需要额外安装 Pillow：pip install Pillow）
 ```
 
 ## 维护

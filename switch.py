@@ -693,6 +693,21 @@ def _model_listing_url(base_url: str, protocol: str = DEFAULT_API_PROTOCOL) -> s
     return f"{base}/models"
 
 
+def _is_official_deepseek_anthropic(base_url: str) -> bool:
+    """True for DeepSeek's official Anthropic-compatible root.
+
+    DeepSeek exposes Messages at ``https://api.deepseek.com/anthropic`` but
+    does not serve a model-list endpoint there (``/anthropic/v1/models``
+    returns 404), so model discovery cannot work under this protocol.
+    """
+    parsed = urlparse(base_url)
+    host = (parsed.hostname or "").lower()
+    path = (parsed.path or "").rstrip("/").lower()
+    return host == "api.deepseek.com" and (
+        path == "/anthropic" or path.startswith("/anthropic/")
+    )
+
+
 def fetch_gateway_models(
     base_url: str,
     api_key: str,
@@ -724,12 +739,22 @@ def fetch_gateway_models(
                     "服务商文档里的 OpenAI 兼容根路径，常见是 /v1）"
                 )
         if protocol == "anthropic-messages":
-            hint = (
-                "提示：这里按你填写的 DEEPSEEK_BASE_URL 原样请求（Anthropic 协议的 "
-                "base 不含 /v1，SDK 自己拼 /v1/messages）；请对照服务商文档核对地址"
-                "（DeepSeek 官方 Anthropic 接口为 https://api.deepseek.com/anthropic）"
-                "以及 API key。"
-            )
+            if _is_official_deepseek_anthropic(base_url):
+                hint = (
+                    "提示：DeepSeek 官方的 Anthropic 接口"
+                    "（https://api.deepseek.com/anthropic）不提供 /v1/models "
+                    "模型列表（实测返回 404），所以这个协议下无法自动获取模型，"
+                    "不是配置错误。请直接在 DEEPSEEK_MODEL 手动填写模型名"
+                    "（如 deepseek-flash），或切回 OpenAI Chat Completions "
+                    "协议（base 为 https://api.deepseek.com）再点「获取模型」。"
+                )
+            else:
+                hint = (
+                    "提示：这里按你填写的 DEEPSEEK_BASE_URL 原样请求（Anthropic 协议的 "
+                    "base 不含 /v1，SDK 自己拼 /v1/messages）；请对照服务商文档核对地址"
+                    "（DeepSeek 官方 Anthropic 接口为 https://api.deepseek.com/anthropic）"
+                    "以及 API key。"
+                )
         else:
             hint = (
                 "提示：这里按你填写的 DEEPSEEK_BASE_URL 原样请求，"

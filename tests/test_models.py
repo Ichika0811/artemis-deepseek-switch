@@ -237,6 +237,9 @@ def test_protocol_base_url_conventions() -> None:
     assert listing("https://relay.example.com/v1", "openai-responses") == "https://relay.example.com/v1/models"
     assert listing("https://relay.example.com", "anthropic-messages") == "https://relay.example.com/v1/models?limit=1000"
     assert listing("https://relay.example.com/v1", "anthropic-messages") == "https://relay.example.com/v1/models?limit=1000"
+    assert switch_mod._is_official_deepseek_anthropic("https://api.deepseek.com/anthropic")
+    assert not switch_mod._is_official_deepseek_anthropic("https://api.deepseek.com")
+    assert not switch_mod._is_official_deepseek_anthropic("https://relay.example.com/anthropic")
     print("PASS per-protocol base URL and model listing conventions (DSH-style)")
 
 
