@@ -73,21 +73,51 @@
    ```
    只安装 `PySide6`（GUI）与 `PyInstaller`（打包 exe）；`switch.py` 命令行不依赖它们。
 3. **安装 Git**（部署、适配、还原时需要；exe 用户使用这些功能也需要）
-   - 官网下载 <https://git-scm.com/download/win>，或：
+   - 二选一安装：
+     - winget（Windows 10/11 通常自带；推荐）：
+       ```powershell
+       winget install -e --id Git.Git
+       ```
+     - 官网安装包：到 <https://git-scm.com/download/win> 下载 64 位安装程序运行，一路按默认选项安装；在「Adjusting your PATH environment」页确认选中把 Git 加入 PATH 的选项（默认的「Git from the command line and also from 3rd-party software」即可）。
+   - 安装完成后**重新打开一个终端**（PowerShell 或命令提示符；已经开着的终端不会自动读到新的 PATH），执行：
      ```powershell
-     winget install -e --id Git.Git
+     git --version
      ```
-   - 重新打开终端验证：`git --version`。
-4. **安装 uv**（只有部署新 ARTEMIS 时需要；exe 的「部署 ARTEMIS…」同样依赖它）
-   - 参考 <https://docs.astral.sh/uv/getting-started/installation/>，或：
+     能输出版本号（如 `git version 2.x.x.windows.1`）即安装成功。
+   - 如果提示「`git` 不是内部或外部命令」：先关闭并重新打开终端再试；仍然不行就重新运行安装程序，确认 PATH 选项已勾选；或查看 Git 的安装位置（系统级安装默认在 `C:\Program Files\Git\cmd\git.exe`，用户级安装可能在 `%LOCALAPPDATA%\Programs\Git\cmd\git.exe`），把对应的 `cmd` 目录加入环境变量 `Path` 后重开终端。
+   - Git 只在「部署 ARTEMIS…」（`deploy`）、「一键适配」（`apply`）和「还原」（`revert`）时需要；只切模式、填 key、获取模型、校验不需要。
+4. **安装 uv**（只有「部署 ARTEMIS…」/ `deploy` 需要；exe 用户部署新 ARTEMIS 时同样依赖它）
+   - 二选一安装（uv 是独立的单文件二进制，**不需要先装 Python**）：
+     - 官方 PowerShell 脚本：
+       ```powershell
+       powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+       ```
+     - winget：
+       ```powershell
+       winget install -e --id astral-sh.uv
+       ```
+     - 其他方式与说明见 <https://docs.astral.sh/uv/getting-started/installation/>。
+   - 安装完成后**重新打开终端**，执行：
      ```powershell
-     winget install -e --id astral-sh.uv
+     uv --version
      ```
-     或官方 PowerShell 脚本：
-     ```powershell
-     powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-     ```
-   - 重新打开终端验证：`uv --version`。
+     能输出版本号（如 `uv 0.x.x`）即安装成功。用官方脚本安装时 uv 默认装到 `%USERPROFILE%\.local\bin`，脚本会自动把它加入 PATH；若仍提示找不到 `uv`，检查该目录是否在 PATH 中。
+   - 部署时 uv 会在克隆出来的 ARTEMIS 目录里执行 `uv sync`：自动创建该目录的 `.venv` 并安装 ARTEMIS 的全部依赖；本机没有合适的 Python 时，uv 会**自动下载自己托管的 Python**（同样需要网络）。因此不需要另外为 ARTEMIS 准备 Python，也不用手动 `pip install`。
+   - 不点「部署 ARTEMIS…」时（已有 ARTEMIS 且 `.venv` 依赖已装好）不需要 uv；只切模式、填 key、获取模型、校验都不需要。
+5. **装完后的共同注意**
+   - 安装 Git / uv 后要**重启 `Artemis-Switch.exe`**（并重新打开终端），新的 PATH 才会生效；否则「部署 ARTEMIS…」可能仍报找不到 `git` 或 `uv`。
+   - 「部署 ARTEMIS…」（`deploy`）默认从 <https://github.com/google/artemis.git> 克隆 `main` 分支（先用 `git ls-remote` 探测连通性，再 `git clone --depth 1 --branch main`），随后在目标目录执行 `uv sync`。整个过程需要能访问 **GitHub** 和 **PyPI**（以及 uv 下载托管 Python 的地址）；公司或受限网络请按需开 VPN 或配置代理。
+   - 无法直连时，可按 git / uv 官方文档配置代理或镜像，例如设置环境变量 `HTTPS_PROXY` 走代理，或按 uv 文档用 `UV_DEFAULT_INDEX` 等变量指向 PyPI 镜像；git 也可用 `git config --global http.proxy ...` 配置代理。具体写法以 git、uv 文档和公司网络要求为准。
+
+**最短部署流程（新 Windows 10/11 电脑）**
+
+```text
+安装 Git 和 uv → 重开终端，git --version 与 uv --version 都通过 → 启动 Artemis-Switch.exe
+→ 选一个空目录，点「部署 ARTEMIS…」→ 等待 git clone 与 uv sync 完成 → 点「一键适配」
+```
+
+- 如果 `Artemis-Switch.exe` 之前已经打开，先关闭再启动，让它读到新装的 Git / uv。
+- 部署阶段会克隆上游并执行 `uv sync`，首次需要联网下载依赖（以及 uv 托管的 Python），可能要几分钟；完成后按「方式 A」填好 DeepSeek key 并「校验配置」即可。
 
 ## 获取与启动
 
