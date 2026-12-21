@@ -652,7 +652,7 @@ def _parse_model_ids(payload: object) -> list[str]:
             if isinstance(item, str):
                 mid = item
             elif isinstance(item, dict):
-                if not catalog and _is_non_chat_entry(item):
+                if _is_non_chat_entry(item):
                     continue
                 keys = ("slug", "id", "name") if catalog else ("id", "name", "model")
                 mid = None
@@ -699,13 +699,16 @@ def _is_official_deepseek_anthropic(base_url: str) -> bool:
     DeepSeek exposes Messages at ``https://api.deepseek.com/anthropic`` but
     does not serve a model-list endpoint there (``/anthropic/v1/models``
     returns 404), so model discovery cannot work under this protocol.
+    Only the canonical root counts; malformed suffixes (e.g.
+    ``/anthropic/v1/messages``) keep the generic configuration hint.
     """
-    parsed = urlparse(base_url)
-    host = (parsed.hostname or "").lower()
-    path = (parsed.path or "").rstrip("/").lower()
-    return host == "api.deepseek.com" and (
-        path == "/anthropic" or path.startswith("/anthropic/")
-    )
+    try:
+        parsed = urlparse(base_url)
+        host = (parsed.hostname or "").lower()
+        path = (parsed.path or "").rstrip("/").lower()
+    except ValueError:
+        return False
+    return host == "api.deepseek.com" and path == "/anthropic"
 
 
 def fetch_gateway_models(
@@ -727,33 +730,50 @@ def fetch_gateway_models(
         payload = _http_get_json(url, api_key, timeout, protocol=protocol)
     except (_HTTPStatusError, _InvalidJSONError) as exc:
         detail = str(exc)
-        if isinstance(exc, _HTTPStatusError) and exc.code in (404, 405):
+        missing_listing = (
+            isinstance(exc, _HTTPStatusError) and exc.code in (404, 405)
+        )
+        official_anthropic = (
+            protocol == "anthropic-messages"
+            and _is_official_deepseek_anthropic(base_url)
+        )
+        if missing_listing:
             if protocol == "anthropic-messages":
-                detail += (
-                    "（Anthropic Messages 协议的 base URL 应为 API 根地址（通常不带 /v1），"
-                    "工具会请求 <root>/v1/models；请按服务商文档核对）"
-                )
+                if not official_anthropic:
+                    detail += (
+                        "（Anthropic Messages 协议的 base URL 应为 API 根地址"
+                        "（通常不带 /v1），工具会请求 <root>/v1/models；"
+                        "请按服务商文档核对）"
+                    )
             else:
                 detail += (
                     "（地址或路径可能不对：ARTEMIS 用 OpenAI 协议，base URL 需包含"
                     "服务商文档里的 OpenAI 兼容根路径，常见是 /v1）"
                 )
+        key_note = ""
+        if isinstance(exc, _HTTPStatusError) and exc.code in (401, 403):
+            key_note = " HTTP 401/403 通常表示 API key 无效或未授权，请先核对 key。"
         if protocol == "anthropic-messages":
-            if _is_official_deepseek_anthropic(base_url):
+            if official_anthropic and missing_listing:
                 hint = (
                     "提示：DeepSeek 官方的 Anthropic 接口"
                     "（https://api.deepseek.com/anthropic）不提供 /v1/models "
                     "模型列表（实测返回 404），所以这个协议下无法自动获取模型，"
-                    "不是配置错误。请直接在 DEEPSEEK_MODEL 手动填写模型名"
-                    "（如 deepseek-flash），或切回 OpenAI Chat Completions "
-                    "协议（base 为 https://api.deepseek.com）再点「获取模型」。"
+                    "不是配置错误。可选做法：① 手动设置模型名（GUI 在 "
+                    "DEEPSEEK_MODEL 输入框填写 deepseek-flash 并点「保存」；CLI 运行 "
+                    "set-model deepseek --model deepseek-flash --target <目录>）；"
+                    "② 或改用 OpenAI Chat Completions 协议获取模型（GUI 把 "
+                    "DEEPSEEK_API_PROTOCOL 切到 OpenAI Chat Completions 并先点"
+                    "协议行「保存」，再点「获取模型」；CLI 运行 set-protocol "
+                    "deepseek openai-completions --target <目录> 后运行 "
+                    "fetch-models deepseek --target <目录>）。"
                 )
             else:
                 hint = (
                     "提示：这里按你填写的 DEEPSEEK_BASE_URL 原样请求（Anthropic 协议的 "
                     "base 不含 /v1，SDK 自己拼 /v1/messages）；请对照服务商文档核对地址"
                     "（DeepSeek 官方 Anthropic 接口为 https://api.deepseek.com/anthropic）"
-                    "以及 API key。"
+                    "以及 API key。" + key_note
                 )
         else:
             hint = (
@@ -761,7 +781,7 @@ def fetch_gateway_models(
                 "不会自动补全或改写路径；请对照服务商文档核对地址"
                 "（例如 OpenAI 协议是否要带 /v1）。注意别照搬 Claude Code / "
                 "DeepSeek Harness 中 anthropic-messages 协议的 base URL：那是给 "
-                "/v1/messages 用的，本来就不带 /v1。以及核对 API key。"
+                "/v1/messages 用的，本来就不带 /v1。以及核对 API key。" + key_note
             )
         raise GatewayError(f"{detail}\n{hint}") from None
     model_ids = _parse_model_ids(payload)
@@ -1496,8 +1516,16 @@ def cmd_set_protocol(args) -> None:
     old_protocol = load_protocol(root)
     current_base, _key = load_deepseek_env(root)
     notes: list[str] = []
-    if current_base.rstrip("/") in {default_base_url(p) for p in API_PROTOCOLS}:
+    current_clean = current_base.rstrip("/")
+    if current_clean in {default_base_url(p) for p in API_PROTOCOLS}:
         new_base = default_base_url(protocol)
+    elif (
+        protocol == "anthropic-messages"
+        and current_clean.lower() == "https://api.deepseek.com/v1"
+    ):
+        # The /v1 form is a valid official OpenAI base; switching to Anthropic
+        # must land on the Anthropic root, not the bare host.
+        new_base = default_base_url("anthropic-messages")
     else:
         try:
             new_base, notes = _prepare_base_url(current_base, protocol)

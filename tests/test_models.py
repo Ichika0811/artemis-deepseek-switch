@@ -240,6 +240,8 @@ def test_protocol_base_url_conventions() -> None:
     assert switch_mod._is_official_deepseek_anthropic("https://api.deepseek.com/anthropic")
     assert not switch_mod._is_official_deepseek_anthropic("https://api.deepseek.com")
     assert not switch_mod._is_official_deepseek_anthropic("https://relay.example.com/anthropic")
+    assert not switch_mod._is_official_deepseek_anthropic("https://api.deepseek.com/anthropic/v1/messages")
+    assert not switch_mod._is_official_deepseek_anthropic("https://[::1/anthropic")
     print("PASS per-protocol base URL and model listing conventions (DSH-style)")
 
 
@@ -288,6 +290,13 @@ def test_set_protocol_switches_base_url_convention(base: Path) -> None:
     assert r.returncode == 0, r.stdout + r.stderr
     assert "DEEPSEEK_API_PROTOCOL=anthropic-messages" in env_lines(root2)
     assert "DEEPSEEK_BASE_URL=https://relay.example.com" in env_lines(root2)
+    # Official OpenAI base in /v1 form switches to the Anthropic root, not bare host.
+    root3 = make_target(
+        base / "v1form", base_url="https://api.deepseek.com/v1", key="dummy-test"
+    )
+    r = run("set-protocol", "deepseek", "anthropic-messages", "--target", str(root3))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "DEEPSEEK_BASE_URL=https://api.deepseek.com/anthropic" in env_lines(root3)
     print("PASS set-protocol / set-base-url --protocol apply per-protocol conventions")
 
 
@@ -328,6 +337,13 @@ def test_parse_models_map_payload() -> None:
         }
     }
     assert parse(payload) == ["DeepSeek-V4.1-Flash", "deepseek-v4-pro"], parse(payload)
+    catalog = {
+        "models": [
+            {"id": "nano-banana", "supported_endpoint_types": ["image-generation"]},
+            {"slug": "deepseek-v4-pro"},
+        ]
+    }
+    assert parse(catalog) == ["deepseek-v4-pro"], parse(catalog)
     print("PASS enriched models map parsed (keys used as ids, non-chat entries filtered)")
 
 
@@ -772,11 +788,87 @@ def test_key_validation(base: Path) -> None:
     print("PASS key validation rejects env lines/non-ASCII and never echoes values")
 
 
+def test_official_anthropic_hint_branches() -> None:
+    orig = switch_mod._http_get_json
+
+    def fake_raise(exc):
+        def _fake(url, api_key, timeout, protocol=switch_mod.DEFAULT_API_PROTOCOL):
+            raise exc
+        return _fake
+
+    try:
+        # 1. Official Anthropic 404 -> official hint, no contradictory generic suffix.
+        switch_mod._http_get_json = fake_raise(switch_mod._HTTPStatusError("404", 404))
+        try:
+            switch_mod.fetch_gateway_models(
+                "https://api.deepseek.com/anthropic", "sk-test",
+                protocol="anthropic-messages",
+            )
+            raise AssertionError("expected GatewayError")
+        except switch_mod.GatewayError as exc:
+            msg = str(exc)
+            assert "不提供 /v1/models" in msg and "不是配置错误" in msg, msg
+            assert "请按服务商文档核对" not in msg, msg
+            assert "set-model deepseek" in msg and "set-protocol" in msg, msg
+
+        # 2. Official Anthropic 401 -> generic hint + API key note, not "not a config error".
+        switch_mod._http_get_json = fake_raise(switch_mod._HTTPStatusError("401 invalid", 401))
+        try:
+            switch_mod.fetch_gateway_models(
+                "https://api.deepseek.com/anthropic", "sk-test",
+                protocol="anthropic-messages",
+            )
+            raise AssertionError("expected GatewayError")
+        except switch_mod.GatewayError as exc:
+            msg = str(exc)
+            assert "不是配置错误" not in msg, msg
+            assert "401/403" in msg and "API key" in msg, msg
+            assert "请按服务商文档核对" not in msg, msg
+
+        # 3. Official Anthropic HTML-200 -> generic hint, not the 404 explanation.
+        switch_mod._http_get_json = fake_raise(switch_mod._InvalidJSONError("HTML page"))
+        try:
+            switch_mod.fetch_gateway_models(
+                "https://api.deepseek.com/anthropic", "sk-test",
+                protocol="anthropic-messages",
+            )
+            raise AssertionError("expected GatewayError")
+        except switch_mod.GatewayError as exc:
+            msg = str(exc)
+            assert "不是配置错误" not in msg and "HTML page" in msg, msg
+
+        # 4. Relay Anthropic 404 -> generic base-URL suffix, no official hint.
+        switch_mod._http_get_json = fake_raise(switch_mod._HTTPStatusError("404", 404))
+        try:
+            switch_mod.fetch_gateway_models(
+                "https://relay.example.com", "sk-test", protocol="anthropic-messages"
+            )
+            raise AssertionError("expected GatewayError")
+        except switch_mod.GatewayError as exc:
+            msg = str(exc)
+            assert "不是配置错误" not in msg and "请按服务商文档核对" in msg, msg
+
+        # 5. Malformed official suffix stays a configuration hint.
+        try:
+            switch_mod.fetch_gateway_models(
+                "https://api.deepseek.com/anthropic/v1/messages", "sk-test",
+                protocol="anthropic-messages",
+            )
+            raise AssertionError("expected GatewayError")
+        except switch_mod.GatewayError as exc:
+            msg = str(exc)
+            assert "不是配置错误" not in msg and "请按服务商文档核对" in msg, msg
+    finally:
+        switch_mod._http_get_json = orig
+    print("PASS official Anthropic hint branches (404 / 401 / HTML / relay / malformed)")
+
+
 def main() -> None:
     tests = [
         test_recommend_heuristic,
         test_protocol_base_url_conventions,
         test_parse_models_map_payload,
+        test_official_anthropic_hint_branches,
         test_fetch_models_anthropic_protocol,
         test_set_protocol_switches_base_url_convention,
         test_import_connection_anthropic_protocol,
@@ -807,6 +899,7 @@ def main() -> None:
                 test_recommend_heuristic,
                 test_protocol_base_url_conventions,
                 test_parse_models_map_payload,
+                test_official_anthropic_hint_branches,
             ):
                 test()
             else:
