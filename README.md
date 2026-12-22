@@ -238,7 +238,7 @@ python ..\artemis-deepseek-switch\switch.py status --target .         # 查看�
 | `verify --target <dir>` | 跑 5 项真实校验（见下；`--no-live` 跳过第 5 项） | 装完/换 key 后 | 默认优先 `<dir>/.venv` 的 python |
 | `revert --target <dir>` | 还原源码补丁与配置模板到打补丁前 | 放弃适配时 | 源码从 `.artemis-switch/backup/` 恢复，配置从 `.artemis-switch/config-backup/` 恢复；不会清除 `.env` 里已写入的密钥/DeepSeek 配置，也不会还原 `.env.example` 追加的 DeepSeek 块，备份目录仍保留 |
 | `gen-patches --repo <dir>` | 从已适配仓库重新生成 patches/ 与 templates/ | 维护者 | 见下文「维护」 |
-| `version` | 显示工具版本号（如 `artemis-switch 1.1.0`） | 报障/确认版本时 | 与 exe 属性里的文件版本一致（同一来源） |
+| `version` | 显示工具版本号（如 `artemis-switch 1.1.1`） | 报障/确认版本时 | 与 exe 属性里的文件版本一致（同一来源） |
 
 `verify` 在 deepseek 模式下检查 5 项（`--no-live` 跳过第 5 项），原生模式下只检查配置和 GOOGLE 凭据：
 

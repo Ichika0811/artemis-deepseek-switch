@@ -1904,7 +1904,7 @@ def cmd_gen_patches(args) -> None:
 # CLI
 # --------------------------------------------------------------------------- #
 
-VERSION = "1.1.0"  # single source of truth: GUI title, `version` command and exe file info
+VERSION = "1.1.1"  # single source of truth: GUI title, `version` command and exe file info
 
 
 def main() -> None:
