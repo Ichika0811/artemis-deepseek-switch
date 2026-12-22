@@ -1757,7 +1757,15 @@ def cmd_verify(args) -> None:
         py = py or "python"
     log(f"Running verification against mode={mode or 'pristine'} with python={py}")
     script = TOOL_DIR / "verify.py"
-    cmd = [py, str(script), "--target", str(root)]
+    # -P (safe path, Python 3.11+): the frozen exe unpacks verify.py into the
+    # PyInstaller _MEI directory, which also contains the exe's own
+    # version-specific extension modules (e.g. python313.dll / _socket.pyd).
+    # Without -P, Python prepends the script directory (_MEI) to sys.path, so
+    # the target venv's interpreter (possibly 3.12) imports those mismatched
+    # 3.13 .pyd files and dies with
+    # "Module use of python313.dll conflicts with this version of Python".
+    # ARTEMIS itself requires Python >=3.12, so -P is always supported here.
+    cmd = [py, "-P", str(script), "--target", str(root)]
     if args.no_live:
         cmd.append("--no-live")
     # Stream the child's output live (the GUI log pane shows OK 1..5 as they

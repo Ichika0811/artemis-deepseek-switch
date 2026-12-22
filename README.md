@@ -362,6 +362,7 @@ python tests/test_deploy.py        # 部署命令(本地 git fixture;已装 uv �
 python tests/test_base_url.py      # 自定义 base URL 的清理/写入/校验/复位
 python tests/test_models.py        # 模型获取/推荐/过滤/写配置与 New API 导入(本地 mock 网关)
 python tests/test_apply_refresh.py # 补丁更新后 apply 安全刷新已适配文件
+python tests/test_verify_invoke.py # verify 子进程以 -P 启动，避免 _MEI 扩展模块污染目标 venv
 python tests/test_layout.py        # 布局 / 深色主题像素 / 模型获取与连接 JSON 接线
 python tests/test_gui.py           # 单实例 / 僵尸检测 / 强制结束 / 几何记忆 / 双进程互斥
 python tests/verify_shot.py <png>  # 校验冻结包截图里的主题颜色
