@@ -50,6 +50,17 @@ def main() -> None:
     assert switch_gui.switch.VERSION in win.windowTitle(), win.windowTitle()
     print(f"PASS window icon + version in title ({win.windowTitle()})")
 
+    # --- Windows taskbar identity (AppUserModelID) ---
+    if sys.platform == "win32":
+        switch_gui._set_windows_app_user_model_id()
+        import ctypes
+        app_id = ctypes.c_wchar_p()
+        ctypes.windll.shell32.GetCurrentProcessExplicitAppUserModelID(
+            ctypes.byref(app_id)
+        )
+        assert app_id.value == switch_gui.APP_USER_MODEL_ID, app_id.value
+        print("PASS Windows AppUserModelID set (taskbar identity)")
+
     # --- deployment is a separate, always-available action ---
     assert win.deploy_btn.text().startswith("部署"), win.deploy_btn.text()
     assert win.deploy_btn.isEnabled()

@@ -43,6 +43,9 @@ import switch  # noqa: E402  (bundled as a module by PyInstaller)
 
 APP_NAME = "ARTEMIS DeepSeek 切换工具"
 ORG_NAME = "artemis-switch"
+# Explicit Windows AppUserModelID: without one the taskbar can treat the
+# window as a generic python/PyInstaller process and show no/blank app icon.
+APP_USER_MODEL_ID = "Ichika0811.ArtemisSwitch"
 # Single-instance pipe name, scoped per user so different Windows accounts
 # don't block each other. The pipe dies with its process: a crash or a kill
 # can never leave a stale lock behind (unlike a lock file).
@@ -245,6 +248,27 @@ def apply_theme(app: QtWidgets.QApplication) -> None:
     app.setPalette(_dark_palette())
     app.setStyleSheet(QSS)
     app.setWindowIcon(QtGui.QIcon(_resource("app.ico")))
+
+
+def _set_windows_app_user_model_id() -> None:
+    """Give the process an explicit Windows AppUserModelID.
+
+    Qt sets the window icon (title bar), but the taskbar can still group the
+    process under a generic python/PyInstaller identity and show a blank or
+    default icon. An explicit AppUserModelID makes Windows use this app's
+    identity/icon consistently (including when pinned). Must run before the
+    first window is created; no-op on non-Windows platforms.
+    """
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+            APP_USER_MODEL_ID
+        )
+    except Exception:  # noqa: BLE001 - best effort; window icon still applies
+        pass
 
 
 class _Stream:
@@ -475,6 +499,9 @@ class MainWindow(QtWidgets.QWidget):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle(f"{APP_NAME} v{switch.VERSION}")
+        # Set explicitly as well as on QApplication so the taskbar/alt-tab
+        # icon is populated for this window on every Windows shell version.
+        self.setWindowIcon(QtGui.QIcon(_resource("app.ico")))
         self.resize(880, 800)
         self.setMinimumSize(720, 660)
         self._worker: Worker | None = None
@@ -1329,6 +1356,7 @@ def main() -> None:
         sys.argv = [sys.argv[0], *sys.argv[2:]]
         switch.main()
         return
+    _set_windows_app_user_model_id()
     app = QtWidgets.QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setOrganizationName(ORG_NAME)
