@@ -1854,6 +1854,7 @@ GEN_FILES = [
     "artemis/interfaces/cli/commands/init.py",
     "third_party/mobile_use/config/llm.py",
     "artemis/clients/accessibility_client.py",
+    "artemis/data_engine/storage.py",
 ]
 
 
@@ -1904,7 +1905,7 @@ def cmd_gen_patches(args) -> None:
 # CLI
 # --------------------------------------------------------------------------- #
 
-VERSION = "1.1.2"  # single source of truth: GUI title, `version` command and exe file info
+VERSION = "1.1.3"  # single source of truth: GUI title, `version` command and exe file info
 
 
 def main() -> None:

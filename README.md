@@ -238,7 +238,7 @@ python ..\artemis-deepseek-switch\switch.py status --target .         # 查看�
 | `verify --target <dir>` | 跑 5 项真实校验（见下；`--no-live` 跳过第 5 项） | 装完/换 key 后 | 默认优先 `<dir>/.venv` 的 python |
 | `revert --target <dir>` | 还原源码补丁与配置模板到打补丁前 | 放弃适配时 | 源码从 `.artemis-switch/backup/` 恢复，配置从 `.artemis-switch/config-backup/` 恢复；不会清除 `.env` 里已写入的密钥/DeepSeek 配置，也不会还原 `.env.example` 追加的 DeepSeek 块，备份目录仍保留 |
 | `gen-patches --repo <dir>` | 从已适配仓库重新生成 patches/ 与 templates/ | 维护者 | 见下文「维护」 |
-| `version` | 显示工具版本号（如 `artemis-switch 1.1.2`） | 报障/确认版本时 | 与 exe 属性里的文件版本一致（同一来源） |
+| `version` | 显示工具版本号（如 `artemis-switch 1.1.3`） | 报障/确认版本时 | 与 exe 属性里的文件版本一致（同一来源） |
 
 `verify` 在 deepseek 模式下检查 5 项（`--no-live` 跳过第 5 项），原生模式下只检查配置和 GOOGLE 凭据：
 
@@ -382,7 +382,7 @@ python switch.py gen-patches --repo <已适配仓库路径>
 
 ## 补丁覆盖清单
 
-`constants.py`（ENV_DEEPSEEK_*、LLMProvider Literal）、`settings.py`（DEEPSEEK_API_KEY/BASE_URL、get/set_api_key）、`llm/router.py`（DEEPSEEK 枚举、from_string、create_model 分支）、`config/llm.py`（judge 跟随配置默认后端）、`services/llm.py`（get_universal_llm、DeepSeek 消毒器、provider 优先的 DeepSeek 检测（自定义网关域名不含 `deepseek` 时也能正确启用结构化输出兼容））、`agents/flash/summarizer.py` 与 `memory/chunking.py`（写死 Google 工厂 → universal）、`utils/credentials_validator.py`（deepseek /models 探测）、`core/diagnostics/probes/credentials_probe.py`（一等展示块）、`apps/admin_console/routers/system.py`、`interfaces/cli/commands/init.py`（向导加 DeepSeek）、`third_party/mobile_use/config/llm.py`（validate_provider deepseek 分支）、`clients/accessibility_client.py`（FLAG_SECURE 显示下 helper 黑帧检测 + adb screencap 回退）。
+`constants.py`（ENV_DEEPSEEK_*、LLMProvider Literal）、`settings.py`（DEEPSEEK_API_KEY/BASE_URL、get/set_api_key）、`llm/router.py`（DEEPSEEK 枚举、from_string、create_model 分支）、`config/llm.py`（judge 跟随配置默认后端）、`services/llm.py`（get_universal_llm、DeepSeek 消毒器、provider 优先的 DeepSeek 检测（自定义网关域名不含 `deepseek` 时也能正确启用结构化输出兼容））、`agents/flash/summarizer.py` 与 `memory/chunking.py`（写死 Google 工厂 → universal）、`utils/credentials_validator.py`（deepseek /models 探测）、`core/diagnostics/probes/credentials_probe.py`（一等展示块）、`apps/admin_console/routers/system.py`、`interfaces/cli/commands/init.py`（向导加 DeepSeek）、`third_party/mobile_use/config/llm.py`（validate_provider deepseek 分支）、`clients/accessibility_client.py`（FLAG_SECURE 显示下 helper 黑帧检测 + adb screencap 回退）、`data_engine/storage.py`（traces/steps 查询索引，修复长会话加载时全表扫描导致 summary 超时）。
 
 ## 许可证
 
