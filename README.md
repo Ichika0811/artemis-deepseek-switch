@@ -10,7 +10,7 @@
 - 适配（`apply`）：一次性打代码补丁
 - 切换后端（`mode`）：在 DeepSeek 和原生 Gemini 之间切换
 - 校验（`verify`）：检查安装和配置是否可用
-- 还原（`revert`）：恢复源码补丁（`.artemis-switch/backup/`）与配置模板（`.artemis-switch/config-backup/`）；不清除 `.env` 中已写入的密钥/DeepSeek 配置，`mode deepseek` 追加到 `.env.example` 的 DeepSeek 块也不会还原，备份目录仍保留
+- 还原（`revert`）：恢复源码补丁（`.artemis-switch/backup/`）与配置模板（`.artemis-switch/config-backup/`），并删除 `mode.txt` / `deepseek-model.txt` 状态文件；不清除 `.env` 中已写入的密钥/DeepSeek 配置，`mode deepseek` 追加到 `.env.example` 的 DeepSeek 块也不会还原，备份目录仍保留
 - 密钥写入 `.env`：GUI ②「保存」或 CLI `set-key`，只写本机，值经 stdin 传递
 - 选择 API 协议（DSH 风格 `api` 选项）：GUI ② 的 DEEPSEEK_API_PROTOCOL 下拉或 CLI `set-protocol`，支持 `openai-completions`（默认）、`anthropic-messages`（Claude API）、`openai-responses`；不同协议按各自 SDK 约定处理 base URL、请求头与模型发现
 - 自定义 DeepSeek 接口地址：GUI ② 或 CLI `set-base-url`，适配各类中转站和自建网关；只做机械的输入清理（去首尾空白/引号、补协议头、去端点后缀；Anthropic 协议再去结尾 `/v1`），不猜路径；`fetch-models` 与 `verify` 按配置地址请求，失败时提示核对，不会改写地址
@@ -155,7 +155,7 @@ python build_exe.py                         # 可选：自行打包 dist\Artemis
      - OpenAI Responses：base 含 `/v1`，SDK 拼 `/responses`
    - DEEPSEEK_BASE_URL 按所选协议和服务商文档填写后保存。工具不猜路径，只做输入清理：去首尾空白和引号，缺协议头时自动补（本机地址补 `http://`，其余 `https://`），去结尾 `/` 和误粘贴的端点后缀（`/chat/completions`、`/responses`、`/messages`、`/models`）；`anthropic-messages` 协议还会去掉结尾 `/v1`；OpenAI 协议下 Anthropic Messages 根地址（`…/anthropic` 或 `api.anthropic.com`）会被拒绝并提示，`anthropic-messages` 协议下则允许。中间含空白的地址报错；OpenAI 协议下的非官方裸域名照填保存并打印 NOTE。地址填错时「获取模型」或「校验配置」会报错提示。留空保存恢复所选协议的默认地址，同时清除自定义模型名。
    - DEEPSEEK_MODEL 行显示当前模型名，可以手动填好点「保存」，也可以点「获取模型」：工具用表单里当前的协议、接口地址（按协议清理规则处理）和密钥（未保存的草稿也可用，地址留空时用已保存地址）获取模型列表，弹出可搜索的模型选择器并默认选中推荐项（OpenAI 协议优先 `deepseek-flash` 等 DeepSeek 模型；Anthropic 协议优先 Claude Sonnet），确认后调用 `set-model` 保存（deepseek 模式下同时写入两份配置）。探测本身不会把协议、地址或密钥写回 `.env`，要另点对应行的「保存」。失败不影响手动填写模型名；请求需要本机能访问该接口地址，超时 15 秒。
-5. 点「校验配置」（「含真实调用」默认已勾选，会做约 12 秒的联网校验；不勾则跳过第 5 项），全部 PASS 就可以开始用 ARTEMIS 了。修改了协议下拉、地址或密钥输入框后，要先点对应行的「保存」，再点「获取模型」或「校验配置」——探测不会写回 `.env`，校验读的是已保存配置。
+5. 点「校验配置」（「含真实调用」默认已勾选，会做约 12 秒的联网校验；不勾则跳过第 5 项），全部 PASS 就可以开始用 ARTEMIS 了。「获取模型」直接使用表单里当前的协议、地址和密钥草稿（无需先保存），但探测结果不会写回 `.env`；点「校验配置」前需要先把协议、地址、密钥分别点对应行的「保存」写入 `.env`（校验读的是已保存配置）。
 
 界面顶部有模式徽章（DeepSeek / 原生 Gemini / 未适配，自动检测），目录卡片会实时显示两个 key 是否已填。按钮操作都在进程内调用 `switch.py` 的逻辑并实时滚动输出（「获取模型」在后台线程直接调用同一套请求与解析函数），所以 GUI 和 CLI 规则一致；密钥值不会显示，日志里只记录长度。
 
@@ -190,7 +190,7 @@ cd D:\artemis
 # 2. 一次性打补丁(14 个文件,每个改动前自动备份到 .artemis-switch/backup/)
 python ..\artemis-deepseek-switch\switch.py apply --target .
 
-# 3. 切到 DeepSeek(写入配置模板,并在 .env 里补 DEEPSEEK 两行占位)
+# 3. 切到 DeepSeek(写入配置模板,并在 .env 里补 DEEPSEEK 三行占位: API_KEY / BASE_URL / API_PROTOCOL)
 python ..\artemis-deepseek-switch\switch.py mode --target . deepseek
 
 # 4. 配置 key / 接口地址 / 模型名(按需选择;key 必填):
@@ -205,7 +205,7 @@ python ..\artemis-deepseek-switch\switch.py mode --target . deepseek
 #       或直接粘贴 New API 连接 JSON(值走 stdin,不回显;自动写地址+密钥;
 #       url 按 .env 当前已保存的协议清理——OpenAI 协议下非官方默认裸域名补 /v1,已有路径不补;Anthropic 协议保持 API 根):
 #       python ..\artemis-deepseek-switch\switch.py import-connection --target .
-#    d) 自动获取网关模型名(只请求已配置的 <DEEPSEEK_BASE_URL>/models,需要能访问该地址;
+#    d) 自动获取网关模型名(按当前协议请求模型列表: OpenAI 协议 <base>/models, Anthropic 协议 <root>/v1/models?limit=1000; 需要能访问该地址;
 #       省略 --model 自动推荐,也可 --model <id> 指定;名字会记住,mode 切回 deepseek 时套用):
 #       python ..\artemis-deepseek-switch\switch.py fetch-models deepseek --target .
 
@@ -262,7 +262,7 @@ python ..\artemis-deepseek-switch\switch.py status --target .         # 查看�
 
 | 层 | 操作 | 时机 |
 |---|---|---|
-| 代码补丁（14 个文件） | `apply` | 一次性。全部是 provider 无关的增强：一等 `deepseek` provider、辅助节点的 universal LLM 工厂、DeepSeek 消息消毒器（修复 400）、跟随配置的 judge。原生模式下同样安全 |
+| 代码补丁（14 个文件） | `apply` | 一次性。全部是 provider 无关的增强：一等 `deepseek` provider、辅助节点的 universal LLM 工厂、DeepSeek 消息消毒器（修复 400）、跟随配置的 judge、traces/steps 查询索引（修复长会话 summary 超时）。原生模式下同样安全 |
 | 配置开关（2 个 jsonc） | `mode deepseek\|native` | 日常开关。重写 `config/artemis.jsonc` 和 `artemis/resources/config/artemis.jsonc`（deepseek 时补 `.env` 占位、更新 `.env.example` 并套用已保存的模型名），瞬时完成、可逆、不碰源码 |
 | 密钥 | GUI ② 保存 / CLI `set-key` / `import-connection` / 手工编辑 `.env` | 只写入本机 `<target>/.env`，不打印、不进日志、不进命令行参数（值经 stdin 传递）；DeepSeek 密钥只在访问已配置接口时发往 `DEEPSEEK_BASE_URL`（OpenAI 协议用 `Authorization: Bearer`，Anthropic 协议用 `x-api-key`），不向其他地方发送 |
 
@@ -273,7 +273,7 @@ python ..\artemis-deepseek-switch\switch.py status --target .         # 查看�
 ```
 artemis-deepseek-switch/
 ├── switch.py          # 主 CLI(纯标准库,无第三方依赖)
-├── switch_gui.py      # 桌面 UI(Qt:PySide6 → PyQt6 → PyQt5 自动选)
+├── switch_gui.py      # 桌面 UI(Qt:PySide6 → PyQt5 自动选)
 ├── verify.py          # 真实端到端校验(在目标环境内运行)
 ├── requirements.txt   # 源码运行 GUI / 测试 / 打包 exe 所需的 Python 包(PySide6、PyInstaller)
 ├── build_exe.py       # PyInstaller 打包脚本(动态生成 exe 版本资源)
@@ -294,12 +294,12 @@ artemis-deepseek-switch/
 - **用 DeepSeek 官方 API 点「获取模型」失败**：
   - 先确认 **DEEPSEEK_BASE_URL 填的是 API 地址** `https://api.deepseek.com`（或 `https://api.deepseek.com/v1`），不是官网首页 `https://www.deepseek.com` 或控制台 `https://platform.deepseek.com`——后两者返回的是网页 HTML（`platform.deepseek.com` 通常报「返回的不是 JSON / HTML 页面」，`www.deepseek.com` 可能返回 `HTTP 404` + HTML）。
   - 确认 **DEEPSEEK_API_PROTOCOL 选的是 `OpenAI Chat Completions`（默认）**。如果选成了 `Anthropic Messages`（且 base 仍是默认的 `https://api.deepseek.com` 时会自动变为 `https://api.deepseek.com/anthropic`），DeepSeek 官方 Anthropic 接口不提供 `/v1/models` 模型列表（实测返回 404），这种协议下无法自动获取模型，不是配置错误；请切回 `OpenAI Chat Completions` 并点协议行「保存」后重试，或直接手动填写模型名 `deepseek-flash`。若返回的是 `401/403`，则仍先检查 API key，而不是协议限制。
-  - 官方 OpenAI 协议下的模型列表返回 `deepseek-flash` 与 `deepseek-v4-pro`，推荐项为 `deepseek-flash`。若仍失败，根据提示核对：`HTTP 401/403` 检查 API key 是否复制完整或已失效；超时 / 无法连接检查本机能否访问 `api.deepseek.com`（VPN、代理、DNS）。CLI 对应操作（`--target` 必填，按实际目录填写）：`python switch.py set-protocol deepseek openai-completions --target <dir>` → `python switch.py fetch-models deepseek --target <dir>`；如果之前把 base 改成了非官方地址，再运行 `python switch.py set-base-url deepseek --url https://api.deepseek.com --target <dir>`（官方默认地址在 `set-protocol` 时会自动切回）。GUI 里每次改动协议/地址/密钥后都要先点对应行的「保存」，再点「获取模型」或「校验配置」。
+  - 官方 OpenAI 协议下的模型列表返回 `deepseek-flash` 与 `deepseek-v4-pro`，推荐项为 `deepseek-flash`。若仍失败，根据提示核对：`HTTP 401/403` 检查 API key 是否复制完整或已失效；超时 / 无法连接检查本机能否访问 `api.deepseek.com`（VPN、代理、DNS）。CLI 对应操作（`--target` 必填，按实际目录填写）：`python switch.py set-protocol deepseek openai-completions --target <dir>` → `python switch.py fetch-models deepseek --target <dir>`；如果之前把 base 改成了非官方地址，再运行 `python switch.py set-base-url deepseek --url https://api.deepseek.com --target <dir>`（官方默认地址在 `set-protocol` 时会自动切回）。GUI 里「获取模型」可以直接用表单当前值探测；完整生效（校验/ARTEMIS 运行）前要把协议、地址、密钥点对应行「保存」写入 `.env`。
 
 - **部署时报「目录非空」或「已经是一份 ARTEMIS 部署」**：部署只接受空目录或新路径，这样不会覆盖已有代码。已有 ARTEMIS 的话直接点「一键适配」；想重新部署就换一个空文件夹。
 
 - **使用第三方中转站或自建网关**：
-  - 先选协议再填地址（DSH 风格）：GUI ② 的 DEEPSEEK_API_PROTOCOL 下拉（点本行「保存」）或 CLI `set-protocol deepseek <protocol>`，可选 `openai-completions`（默认）、`anthropic-messages`（Claude API）、`openai-responses`。switch 协议时会按新协议规范化现有 `DEEPSEEK_BASE_URL`（官方默认地址以及 `https://api.deepseek.com/v1` 会按协议自动切换为 `https://api.deepseek.com` 或 `https://api.deepseek.com/anthropic`；其他自定义 `/v1` 地址切到 Anthropic 协议会去掉 `/v1`）。
+  - 先选协议再填地址（DSH 风格）：GUI ② 的 DEEPSEEK_API_PROTOCOL 下拉（点本行「保存」）或 CLI `set-protocol deepseek <protocol>`，可选 `openai-completions`（默认）、`anthropic-messages`（Claude API）、`openai-responses`。switch 协议时会按新协议规范化现有 `DEEPSEEK_BASE_URL`（官方默认地址 `https://api.deepseek.com` ↔ `https://api.deepseek.com/anthropic` 自动切换；官方 `https://api.deepseek.com/v1` 切到 `anthropic-messages` 时变为 `/anthropic`，切到其他 OpenAI 协议保持 `/v1`；其他自定义 `/v1` 地址切到 Anthropic 协议会去掉 `/v1`）。
   - 接口地址以所选协议的服务商文档为准，工具不会替你猜路径：`set-base-url` 只做机械清理（去首尾空白和引号，缺协议头自动补，去结尾 `/` 和误粘贴的 `/chat/completions`、`/responses`、`/messages`、`/models` 后缀；`anthropic-messages` 再去结尾 `/v1`），其余路径原样保存；`fetch-models`（GUI 的「获取模型」用当前表单里的协议/地址/密钥草稿）按协议请求模型列表，`verify` 只按 `.env` 配置做真实调用，都不会尝试其他前缀或改写 `DEEPSEEK_BASE_URL`（GUI 的「获取模型」也只探测，不改 `.env`）。地址不对时会报错并提示核对。OpenAI 协议下裸域名（官方默认除外）照原样保存并打印 NOTE；OpenAI 协议下 Anthropic Messages 根地址会被拒绝，`anthropic-messages` 协议下则允许。
   - 可以把 New API 的「复制连接信息」JSON 直接粘贴到 GUI ② 的密钥框保存，或者在命令行运行 `python switch.py import-connection --target <dir>`，再粘贴 JSON 回车（`url` 按当前协议清理；OpenAI 协议下非官方裸域名补 `/v1`，Anthropic 协议下保持 API 根）。
   - 也可以手工在 GUI ② 的 DEEPSEEK_BASE_URL 填地址并保存，或者运行 `python switch.py set-base-url deepseek --protocol anthropic-messages --url https://api.deepseek.com/anthropic --target <dir>`（不联网）。
@@ -333,13 +333,13 @@ artemis-deepseek-switch/
   uv sync
   ```
 
-  或者在已适配的仓库里运行 `switch.py gen-patches --repo <适配仓库>` 重新生成补丁。注意 `deploy --ref` 只接受分支/标签名，不能直接传 commit hash（`351ca84` 这类）；GUI 的部署按钮也没有 `--repo` / `--ref` / `--no-sync` 选项，换源或指定分支需用 CLI。
+  或者在工具目录里运行 `switch.py gen-patches --repo <适配仓库>` 重新生成补丁（输出写到本工具的 `patches/` 与 `templates/`，不会写入 `--repo` 指向的目录；只按 `GEN_FILES` 白名单生成，不清理旧的多余 `.patch` 文件）。注意 `deploy --ref` 只接受分支/标签名，不能直接传 commit hash（`351ca84` 这类）；GUI 的部署按钮也没有 `--repo` / `--ref` / `--no-sync` 选项，换源或指定分支需用 CLI。
 
 - **apply 报与 git 相关的错误**：`apply` 和 `revert` 要求 PATH 里有 `git`（目标 ARTEMIS 目录本身不要求是 git 仓库）；只有维护者命令 `gen-patches` 要求目标是 git 仓库。
 
 - **verify 第 3 项失败，或 status 显示 EMPTY**：`.env` 里的 `DEEPSEEK_API_KEY` 为空。在 GUI ② 里填，或者运行 `set-key deepseek --target .`。
 
-- **密钥保存后去了哪里**：只写进 `<目录>\.env` 里对应的 `DEEPSEEK_API_KEY=` / `GOOGLE_API_KEY=` 行。已有行会原地替换，没有就追加，其他行不动。日志只显示 `len=N`，不显示值；`set-key` 粘贴时带的引号会自动去掉。DeepSeek 密钥只会在访问已配置接口时发往 `DEEPSEEK_BASE_URL`（OpenAI 协议用 `Authorization: Bearer`，Anthropic 协议用 `x-api-key`；`fetch-models`、`verify` 的真实调用以及 ARTEMIS 运行时）；`GOOGLE_API_KEY` 仅供 ARTEMIS 原生 Gemini 使用。本工具不向其他地方发送。
+- **密钥保存后去了哪里**：只写进 `<目录>\.env` 里对应的 `DEEPSEEK_API_KEY=` / `GOOGLE_API_KEY=` 行。已有行会原地替换，没有就追加，其他行不动（对 `deepseek` 执行 `set-key` 时若 `.env` 缺少 DeepSeek 块，会先补齐 `DEEPSEEK_API_KEY` / `DEEPSEEK_BASE_URL` / `DEEPSEEK_API_PROTOCOL` 三行占位）。日志只显示 `len=N`，不显示值；`set-key` 粘贴时带的引号会自动去掉。DeepSeek 密钥只会在访问已配置接口时发往 `DEEPSEEK_BASE_URL`（OpenAI 协议用 `Authorization: Bearer`，Anthropic 协议用 `x-api-key`；`fetch-models`、`verify` 的真实调用以及 ARTEMIS 运行时）；`GOOGLE_API_KEY` 仅供 ARTEMIS 原生 Gemini 使用。本工具不向其他地方发送。
 
 - **密钥会不会泄露**：界面上掩码显示；保存后输入框立即清空，剪贴板里的密钥副本也会清除；CLI 交互输入用 getpass，无回显；值走 stdin，不进命令行参数，进程列表里查不到；日志有两重过滤：GUI 会把输出中的输入密钥替换成 `***`，网关错误和响应片段也会用 `***` 替换服务端回显的 key；异常信息不携带密钥值；写入前会校验必须是可打印 ASCII，并拒绝粘贴整行 `NAME=value` 环境变量。密钥持久化在 `<目标目录>\.env`（ARTEMIS 读它），探测/校验期间只存在于进程内存和发往已配置接口的请求头里。注意 `.env` 是明文，不要提交进 git（上游 `.gitignore` 默认已忽略，不要移除）。
 
@@ -362,6 +362,7 @@ python tests/test_deploy.py        # 部署命令(本地 git fixture;已装 uv �
 python tests/test_base_url.py      # 自定义 base URL 的清理/写入/校验/复位
 python tests/test_models.py        # 模型获取/推荐/过滤/写配置与 New API 导入(本地 mock 网关)
 python tests/test_apply_refresh.py # 补丁更新后 apply 安全刷新已适配文件
+python tests/test_patches.py      # GEN_FILES/补丁计数/DB 索引补丁/README 一致性
 python tests/test_verify_invoke.py # verify 子进程以 -P 启动，避免 _MEI 扩展模块污染目标 venv
 python tests/test_layout.py        # 布局 / 深色主题像素 / 模型获取与连接 JSON 接线
 python tests/test_gui.py           # 单实例 / 僵尸检测 / 强制结束 / 几何记忆 / 双进程互斥
@@ -378,11 +379,11 @@ python dev/make_icon.py            # 重新生成 app.ico（需要额外安装 P
 python switch.py gen-patches --repo <已适配仓库路径>
 ```
 
-会重新生成 `patches/`（14 个文件）与 `templates/`（native 取 `git show HEAD`，deepseek 取工作区配置并把 `"provider": "openai"` 升级为一等 `"deepseek"`）。
+会重新生成 `patches/`（14 个文件）与 `templates/`（native 取 `git show HEAD`，deepseek 取工作区配置并把 `"provider": "openai"` 升级为一等 `"deepseek"`，同时复制 `env.example.deepseek` 到 `templates/`）。输出写入工具目录下的 `patches/` 与 `templates/`（不是 `--repo` 目录）；只处理 `GEN_FILES` 白名单中的文件，不会删除已有的多余 `.patch` 文件。
 
 ## 补丁覆盖清单
 
-`constants.py`（ENV_DEEPSEEK_*、LLMProvider Literal）、`settings.py`（DEEPSEEK_API_KEY/BASE_URL、get/set_api_key）、`llm/router.py`（DEEPSEEK 枚举、from_string、create_model 分支）、`config/llm.py`（judge 跟随配置默认后端）、`services/llm.py`（get_universal_llm、DeepSeek 消毒器、provider 优先的 DeepSeek 检测（自定义网关域名不含 `deepseek` 时也能正确启用结构化输出兼容））、`agents/flash/summarizer.py` 与 `memory/chunking.py`（写死 Google 工厂 → universal）、`utils/credentials_validator.py`（deepseek /models 探测）、`core/diagnostics/probes/credentials_probe.py`（一等展示块）、`apps/admin_console/routers/system.py`、`interfaces/cli/commands/init.py`（向导加 DeepSeek）、`third_party/mobile_use/config/llm.py`（validate_provider deepseek 分支）、`clients/accessibility_client.py`（FLAG_SECURE 显示下 helper 黑帧检测 + adb screencap 回退）、`data_engine/storage.py`（traces/steps 查询索引，修复长会话加载时全表扫描导致 summary 超时）。
+`constants.py`（ENV_DEEPSEEK_*、LLMProvider Literal）、`settings.py`（DEEPSEEK_API_KEY/BASE_URL、get/set_api_key）、`llm/router.py`（DEEPSEEK 枚举、from_string、create_model 分支）、`config/llm.py`（judge 跟随配置默认后端）、`services/llm.py`（get_universal_llm、DeepSeek 消毒器、provider 优先的 DeepSeek 检测（自定义网关域名不含 `deepseek` 时也能正确启用结构化输出兼容））、`agents/flash/summarizer.py` 与 `memory/chunking.py`（写死 Google 工厂 → universal）、`utils/credentials_validator.py`（deepseek /models 探测）、`core/diagnostics/probes/credentials_probe.py`（一等展示块）、`apps/admin_console/routers/system.py`、`interfaces/cli/commands/init.py`（向导加 DeepSeek）、`third_party/mobile_use/config/llm.py`（validate_provider deepseek 分支）、`clients/accessibility_client.py`（FLAG_SECURE 显示下 helper 黑帧检测 + adb screencap 回退）、`data_engine/storage.py`（在 `_init_db` 建 3 个幂等索引：`idx_traces_step_id ON traces(step_id)`、`idx_traces_session_id ON traces(session_id)`、`idx_steps_session_id ON steps(session_id)`；修复长会话加载时按 step/session 查询全表扫描导致 summary 超时）。
 
 ## 许可证
 

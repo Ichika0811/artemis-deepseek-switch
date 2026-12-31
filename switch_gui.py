@@ -10,7 +10,7 @@ can never drift apart. Keys typed in the GUI travel to switch.py on stdin
 never displayed, logged or sent anywhere else, the input field is cleared on
 save and a matching clipboard copy is wiped.
 
-Qt binding: PySide6 if present, else PyQt6, else PyQt5.
+Qt binding: PySide6 if present, else PyQt5 (PyQt6 is not supported).
 Run:  python switch_gui.py
 
 Only one GUI instance may run per user: the first one listens on a local
@@ -32,12 +32,10 @@ try:
     from PySide6 import QtCore, QtGui, QtNetwork, QtWidgets
     Signal = QtCore.Signal
 except ImportError:
-    try:
-        from PyQt6 import QtCore, QtGui, QtNetwork, QtWidgets
-        Signal = QtCore.pyqtSignal
-    except ImportError:
-        from PyQt5 import QtCore, QtGui, QtNetwork, QtWidgets
-        Signal = QtCore.pyqtSignal
+    # PyQt6 is intentionally skipped: this UI uses PyQt5-style unscoped
+    # enums (QtGui.QPalette.Window, QMessageBox.Yes, ...), which PyQt6 removed.
+    from PyQt5 import QtCore, QtGui, QtNetwork, QtWidgets
+    Signal = QtCore.pyqtSignal
 
 import switch  # noqa: E402  (bundled as a module by PyInstaller)
 
@@ -1041,7 +1039,7 @@ class MainWindow(QtWidgets.QWidget):
         answer = QtWidgets.QMessageBox.question(
             self,
             "确认",
-            "确定还原全部改动吗？将恢复备份的源码文件与原生配置。",
+            "确定还原全部改动吗？将恢复备份的源码文件与切换前的配置备份（不会清除 .env）。",
         )
         if answer == QtWidgets.QMessageBox.Yes:
             self._run(["revert"])

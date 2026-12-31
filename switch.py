@@ -24,21 +24,23 @@ Design:
   * ``verify``  - runs live, non-device checks against the active backend
                   (config parse, credential resolution, client construction,
                   one real completion).
-  * ``revert``  - restores the backed-up source files and the native config.
+  * ``revert``  - restores the backed-up source files and the pre-switch config backup (does not clear .env).
   * ``set-key`` - writes DEEPSEEK_API_KEY / GOOGLE_API_KEY into
                   <target>/.env. The value arrives on stdin -- interactively
                   via a no-echo console read, from the GUI as a StringIO
                   feed -- and is never printed, logged or placed in argv.
   * ``fetch-models`` / ``set-model`` - discover the gateway's model ids via
-                  ``GET <base>/models`` (auto-recommend the DeepSeek flash
-                  model or accept --model) and store the choice so
-                  ``mode deepseek`` rewrites the config templates with it.
+                  ``GET <base>/models`` (OpenAI protocols) or ``<root>/v1/models``
+                  (Anthropic Messages); auto-recommend the model or accept
+                  --model and store the choice so ``mode deepseek`` rewrites
+                  the config templates with it.
   * ``import-connection`` - paste a New API ``newapi_channel_conn`` JSON
                   (from stdin, never echoed) and write both the key and the
                   normalized base URL into .env.
 
-Requirements: Python 3.10+ (stdlib only for this script), git on PATH.
-The target must be a git clone of upstream ARTEMIS.
+Requirements: Python 3.10+ (stdlib only for this script); git on PATH
+for deploy/apply/revert/gen-patches. The target must be an upstream ARTEMIS
+source tree; only gen-patches requires it to be a git repository.
 
 Secrets: key values are only written into <target>/.env; they are never
 printed, logged, placed in argv, or sent anywhere else.
@@ -166,7 +168,7 @@ def state_dir(root: Path) -> Path:
 
 
 def patch_relpath(patch_file: Path) -> str:
-    """patches/artemis_config_constants.py.patch -> artemis/config/constants.py"""
+    """patches/artemis__config__constants.py.patch -> artemis/config/constants.py"""
     stem = patch_file.name[: -len(".patch")]
     return stem.replace("__", "/")
 
@@ -1307,8 +1309,8 @@ def _validate_key_chars(value: str, error) -> None:
 
 def cmd_set_key(args) -> None:
     root = resolve_target(args)
-    # The value arrives on stdin (first line only) so it never shows up in
-    # argv / process listings and never reaches the GUI log pane.
+    # The value arrives on stdin (never echoed/placed in argv) so it never
+    # shows up in argv / process listings and never reaches the GUI log pane.
     value = _read_key_from_stdin()
     if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
         value = value[1:-1]  # user pasted a quoted value -> strip the quotes
@@ -2043,7 +2045,7 @@ def main() -> None:
     p_verify.add_argument("--no-live", action="store_true", help="skip the live completion call")
     p_verify.set_defaults(func=cmd_verify)
 
-    p_revert = sub.add_parser("revert", help="restore backed-up files and native config")
+    p_revert = sub.add_parser("revert", help="restore backed-up source files and pre-switch config")
     p_revert.add_argument("--target", required=True, help="path to the ARTEMIS clone root")
     p_revert.set_defaults(func=cmd_revert)
 
