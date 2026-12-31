@@ -1,0 +1,24 @@
+diff --git a/artemis/data_engine/storage.py b/artemis/data_engine/storage.py
+index 581737c..c010c43 100644
+--- a/artemis/data_engine/storage.py
++++ b/artemis/data_engine/storage.py
+@@ -269,6 +269,19 @@ class StorageManager:
+                 conn.execute("ALTER TABLE background_tasks ADD COLUMN logs TEXT")
+             except sqlite3.OperationalError:
+                 pass
++            # Indexes for per-step lookups.  Without them a session load scans
++            # the whole traces table once per step (30+ s on a long session),
++            # which blocks the asyncio event loop and makes summaries time out.
++            conn.execute(
++                "CREATE INDEX IF NOT EXISTS idx_traces_step_id ON traces(step_id)"
++            )
++            conn.execute(
++                "CREATE INDEX IF NOT EXISTS idx_traces_session_id"
++                " ON traces(session_id)"
++            )
++            conn.execute(
++                "CREATE INDEX IF NOT EXISTS idx_steps_session_id ON steps(session_id)"
++            )
+             conn.commit()
+         logger.info(f"Database initialized at {self.db_path}")
+ 

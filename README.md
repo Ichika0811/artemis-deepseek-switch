@@ -187,7 +187,7 @@ cd D:\artemis
 # cd artemis
 # uv sync
 
-# 2. 一次性打补丁(13 个文件,每个改动前自动备份到 .artemis-switch/backup/)
+# 2. 一次性打补丁(14 个文件,每个改动前自动备份到 .artemis-switch/backup/)
 python ..\artemis-deepseek-switch\switch.py apply --target .
 
 # 3. 切到 DeepSeek(写入配置模板,并在 .env 里补 DEEPSEEK 两行占位)
@@ -226,7 +226,7 @@ python ..\artemis-deepseek-switch\switch.py status --target .         # 查看�
 | 命令 | 作用 | 何时用 | 备注 |
 |---|---|---|---|
 | `deploy --target <空目录>` | 克隆最新上游 + `uv sync` 装依赖 | 第一次部署 | 默认 `--repo https://github.com/google/artemis.git`、`--ref main`（浅克隆 `--depth 1`）；只接受空目录/新路径；`--repo` 换上游、`--ref` 选分支/标签名（不接受 commit hash）、`--no-sync` 只克隆；超时：探测 30s / 克隆 600s / `uv sync` 900s；不自动适配 |
-| `apply --target <dir>` | 打 13 个代码补丁（可重复运行；补丁更新时自动刷新已打补丁的文件，旧文件保留在 `.artemis-switch/refresh-backup/`） | 每个 clone 首次适配；升级工具后重跑 | 全部是 provider 无关增强，原生模式同样安全 |
+| `apply --target <dir>` | 打 14 个代码补丁（可重复运行；补丁更新时自动刷新已打补丁的文件，旧文件保留在 `.artemis-switch/refresh-backup/`） | 每个 clone 首次适配；升级工具后重跑 | 全部是 provider 无关增强，原生模式同样安全 |
 | `mode --target <dir> deepseek\|native` | 重写两份 `artemis.jsonc`；deepseek 模式下补 `.env` 占位（及存在的 `.env.example`），并套用已保存的模型名 | 日常开关 | 瞬时、可逆、不碰源码；native 模式不动 `.env` |
 | `set-key --target <dir> deepseek\|google` | 把 key 写入 `<dir>/.env`（替换或追加对应行） | 不想手编 .env 时 | 值从 stdin 读；控制台交互输入无回显，不进日志、不进命令行参数 |
 | `set-protocol deepseek <protocol> --target <dir>` | 选择 API 协议（写入 `.env` 的 `DEEPSEEK_API_PROTOCOL`：`openai-completions` / `anthropic-messages` / `openai-responses`） | 切换请求协议时 | 同时按新协议规范化 `DEEPSEEK_BASE_URL`：官方默认地址自动切换（`https://api.deepseek.com` ↔ `https://api.deepseek.com/anthropic`）；自定义 `/v1` 地址切到 Anthropic 协议会去掉 `/v1`；不兼容的地址会报错并提示用 `set-base-url --protocol ... --url ...`。模型名保持不变，日志提示重新获取/设置模型 |
@@ -262,7 +262,7 @@ python ..\artemis-deepseek-switch\switch.py status --target .         # 查看�
 
 | 层 | 操作 | 时机 |
 |---|---|---|
-| 代码补丁（13 个文件） | `apply` | 一次性。全部是 provider 无关的增强：一等 `deepseek` provider、辅助节点的 universal LLM 工厂、DeepSeek 消息消毒器（修复 400）、跟随配置的 judge。原生模式下同样安全 |
+| 代码补丁（14 个文件） | `apply` | 一次性。全部是 provider 无关的增强：一等 `deepseek` provider、辅助节点的 universal LLM 工厂、DeepSeek 消息消毒器（修复 400）、跟随配置的 judge。原生模式下同样安全 |
 | 配置开关（2 个 jsonc） | `mode deepseek\|native` | 日常开关。重写 `config/artemis.jsonc` 和 `artemis/resources/config/artemis.jsonc`（deepseek 时补 `.env` 占位、更新 `.env.example` 并套用已保存的模型名），瞬时完成、可逆、不碰源码 |
 | 密钥 | GUI ② 保存 / CLI `set-key` / `import-connection` / 手工编辑 `.env` | 只写入本机 `<target>/.env`，不打印、不进日志、不进命令行参数（值经 stdin 传递）；DeepSeek 密钥只在访问已配置接口时发往 `DEEPSEEK_BASE_URL`（OpenAI 协议用 `Authorization: Bearer`，Anthropic 协议用 `x-api-key`），不向其他地方发送 |
 
@@ -278,7 +278,7 @@ artemis-deepseek-switch/
 ├── requirements.txt   # 源码运行 GUI / 测试 / 打包 exe 所需的 Python 包(PySide6、PyInstaller)
 ├── build_exe.py       # PyInstaller 打包脚本(动态生成 exe 版本资源)
 ├── app.ico            # 应用图标
-├── patches/           # 对上游基线的 13 个 unified diff(git apply 格式)
+├── patches/           # 对上游基线的 14 个 unified diff(git apply 格式)
 ├── templates/         # native/deepseek 两套配置模板 + env 示例
 ├── tests/             # 回归测试(部署 / 补丁刷新 / 地址与模型 / 界面与 GUI / 截图校验)
 ├── dev/               # 开发辅助(图标生成、离屏截图)
@@ -324,7 +324,7 @@ artemis-deepseek-switch/
 
 - **注意区分**：本工具管理的是 ARTEMIS 的 `DEEPSEEK_BASE_URL` 和 `DEEPSEEK_API_PROTOCOL`，不管理 Claude Code 的 `ANTHROPIC_BASE_URL`。协议选 `anthropic-messages` 时地址写法和 Claude Code / DSH 一样（不带 `/v1`）；默认的 OpenAI 协议仍要带 `/v1`，不能直接照搬。
 
-- **部署成功，但「一键适配」报补丁打不上，或 apply 报 "target file missing" / "patches did not apply"**：13 个补丁是基于上游 `351ca84` 生成的，而 `deploy` 默认拉 `main` 浅克隆；上游如果有新提交，补丁可能就不兼容了。这时可以手动完整克隆上游后切到该版本并装依赖（PowerShell 中逐行执行）：
+- **部署成功，但「一键适配」报补丁打不上，或 apply 报 "target file missing" / "patches did not apply"**：14 个补丁是基于上游 `351ca84` 生成的，而 `deploy` 默认拉 `main` 浅克隆；上游如果有新提交，补丁可能就不兼容了。这时可以手动完整克隆上游后切到该版本并装依赖（PowerShell 中逐行执行）：
 
   ```powershell
   git clone https://github.com/google/artemis.git
@@ -378,7 +378,7 @@ python dev/make_icon.py            # 重新生成 app.ico（需要额外安装 P
 python switch.py gen-patches --repo <已适配仓库路径>
 ```
 
-会重新生成 `patches/`（13 个文件）与 `templates/`（native 取 `git show HEAD`，deepseek 取工作区配置并把 `"provider": "openai"` 升级为一等 `"deepseek"`）。
+会重新生成 `patches/`（14 个文件）与 `templates/`（native 取 `git show HEAD`，deepseek 取工作区配置并把 `"provider": "openai"` 升级为一等 `"deepseek"`）。
 
 ## 补丁覆盖清单
 
